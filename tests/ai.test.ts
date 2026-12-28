@@ -3,10 +3,6 @@ import { bench, exhausted, forget, resting } from '../src/ui/ai/quota';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTACTS } from '../src/sim/corp/cast';
 import { ACTS_OF, DEEDS } from '../src/sim/corp/corp';
-import { readShow } from '../src/ui/ai/director';
-import { readPress } from '../src/ui/ai/newsroom';
-import { cleanPress, LINES } from '../src/sim/news/press';
-import { facts } from '../src/ui/tv/script';
 import { crewSchema, read } from '../src/ui/ai/legends';
 import { parse, remark, scene, schema, system } from '../src/ui/ai/prompt';
 import { Market } from '../src/ui/market';
@@ -116,58 +112,6 @@ describe('люди рынка', () => {
   });
 });
 
-describe('ИИ ведёт новости и эфир', () => {
-  const news = (o: object): object => ({ text: 'Аврора открыла цех в порту', dir: 1, category: 'report', importance: 2, source: 'Вестник порта', denial: '', confirm: '', ...o });
-
-  it('негодные новости и чужие метки не проходят', () => {
-    const raw = JSON.stringify({
-      wire: [news({}), news({ dir: 0 }), news({ category: 'sport' }), news({ category: 'rumor' }), news({ category: 'rumor', denial: 'Слух оказался ложью', confirm: 'Слух подтвердился' })],
-      good: [news({ dir: -1 })],
-      bad: [],
-      lines: [{ id: 0, text: 'Ставка пошла вверх, банки в шоке' }, { id: 19, text: 'Фонд разорён' }],
-    });
-    const p = cleanPress(readPress(raw));
-    expect(p.wire).toHaveLength(2);
-    expect(p.spare.map((x) => x.dir)).toEqual([1]);
-    expect(p.lines).toEqual({ 0: 'Ставка пошла вверх, банки в шоке' });
-    expect(readPress('сломано')).toBeNull();
-    expect(cleanPress(null)).toEqual({ wire: [], spare: [], lines: {} });
-  });
-
-  it('с ИИ рынок печатает только его новости, а слова событий звучат по одному разу', () => {
-    const s = new LiveSession('god', 'press', 'normal', () => undefined, { twin: true });
-    s.handle({ type: 'press', on: true, press: { wire: [], spare: [], lines: {} } });
-    const out: string[] = [];
-    const run = (sec: number): void => {
-      for (let i = 0; i < sec * 10; i++) s.step();
-      out.push(...s.frame(1, true).news.map((n) => n.headline));
-    };
-    run(300);
-    expect(out).toEqual([]);
-    const item = { text: 'Аврора открыла цех в порту', dir: 1, category: 'report', importance: 2, source: 'Вестник порта' } as const;
-    s.handle({ type: 'press', on: true, press: { wire: [item], spare: [{ ...item, text: 'Аврора получила заказ века' }], lines: { 0: 'Ставка пошла вверх, банки в шоке' } } });
-    expect(s.frame(1, true).press).toMatchObject({ wire: 1, good: 1, bad: 0 });
-    run(5);
-    s.handle({ type: 'event', event: { type: 'good-news', power: 0.5, seconds: 20 } });
-    s.handle({ type: 'event', event: { type: 'rate-up', power: 0.5, seconds: 20 } });
-    s.handle({ type: 'event', event: { type: 'rate-up', power: 0.5, seconds: 20 } });
-    run(1);
-    expect(out).toEqual(['Аврора открыла цех в порту', 'Аврора получила заказ века', 'Ставка пошла вверх, банки в шоке', LINES[0]]);
-  });
-
-  it('реплика с выдуманным числом в эфир не идёт, а метки верны в свою секунду', () => {
-    const m = new Market();
-    const s = new LiveSession('god', 'tv', 'normal', (x: FromWorker) => x.type === 'init' && m.begin(x));
-    for (let i = 0; i < 100; i++) s.step();
-    m.push(s.frame(1, true));
-    const say = (who: string, text: string): object => ({ who, text });
-    const show = readShow(JSON.stringify({ stories: [{ title: 'Спор в студии', tone: 'up', talk: [say('anchor', 'Аврора стоит {price}, Олег?'), say('field', 'Упала на 40 % за час!'), say('macro', 'Кто такой {boss}?'), say('кто-то', 'Привет всем'), say('quant', 'Впереди {leader}.')] }] }), facts(m)!);
-    expect(show[0]?.talk.map((p) => p.who)).toEqual(['anchor', 'quant']);
-    expect(show[0]?.talk[0]?.shot).toBe('wide');
-    expect(readShow('нет', facts(m)!)).toEqual([]);
-  });
-});
-
 describe('лимиты ключа', () => {
   const c = { provider: 'gemini', url: 'http://q.test', key: 'k', model: 'models/gemini-3.5-flash' } as const;
   afterEach(() => {
@@ -194,7 +138,7 @@ describe('лимиты ключа', () => {
     expect(bench(ids, c.model, false)[0]).toBe(c.model);
   });
 
-  it('исчерпанную модель второй раз не спрашивает, а эфир уступает разговору', async () => {
+  it('исчерпанную модель второй раз не спрашивает', async () => {
     const asked: string[] = [];
     vi.stubGlobal('fetch', async (url: string, o: { body?: string }) => {
       if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: c.model }, { id: `${c.model}-lite` }] }), { status: 200 });
@@ -205,11 +149,10 @@ describe('лимиты ключа', () => {
     });
     const { talk } = await import('../src/ui/ai/client');
     const q = { system: 's', user: 'u', schema: {}, max: 10, timeout: 5000 };
-    const go = (x = {}): Promise<string> => talk(c, { ...q, ...x }, new AbortController().signal);
+    const go = (): Promise<string> => talk(c, q, new AbortController().signal);
     expect(await go()).toBe('да');
     expect(await go()).toBe('да');
     expect(asked).toEqual(['flash', 'lite', 'lite']);
-    await expect(go({ idle: true })).rejects.toThrow('Бережём лимит');
     exhausted(c, `${c.model}-lite`, 'PerDay');
     await expect(go()).rejects.toThrow('Дневной лимит');
     expect(asked).toHaveLength(3);

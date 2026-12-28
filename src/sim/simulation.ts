@@ -1,4 +1,3 @@
-import { type Press, type PressStock, Wording } from './news/press';
 import { Exchange, type Fees, type Side, type Trade } from '../core/exchange';
 import { MarketData, BAR_MS, type Bar } from '../core/market-data';
 import { Rng } from '../core/rng';
@@ -69,8 +68,6 @@ export class Simulation {
   bandWidth = 0.08;
   private fees: Fees;
   private extraFee = 0;
-  /** Какими словами пишут о событиях. */
-  readonly words = new Wording();
   private readonly editor: NewsDesk;
   /** Новости по заказу событий. Отдельно, чтобы обычное расписание от них не менялось. */
   private readonly special: NewsDesk;
@@ -94,8 +91,8 @@ export class Simulation {
     this.quant = config.population.some((b) => isFund(b.strategyId)) ? openWatch(this.market) : null;
     this.gate = new Gate(this.exchange, eventRng.fork('gate'));
     this.desk = new BotDesk(this.gate, this.market, this.rng.fork('desk'));
-    this.editor = new NewsDesk(this.newsRng.fork('texts'), this.words);
-    this.special = new NewsDesk(eventRng.fork('texts'), this.words);
+    this.editor = new NewsDesk(this.newsRng.fork('texts'));
+    this.special = new NewsDesk(eventRng.fork('texts'));
     this.events = new EventEngine(this, eventRng);
     this.fees = { ...config.fees };
     this.nextNews = config.newsEveryMs > 0 ? 20_000 + this.newsRng.exp(config.newsEveryMs) : Infinity;
@@ -176,27 +173,14 @@ export class Simulation {
       this.exchange.setBand(ref * (1 - this.bandWidth), ref * (1 + this.bandWidth));
     }
     if (this.now >= this.nextNews) {
-      const t = this.editor.next();
-      this.nextNews = this.now + (t ? 15_000 + this.newsRng.exp(this.config.newsEveryMs) : 3000);
-      if (t) this.air(this.editor, t);
+      this.nextNews = this.now + 15_000 + this.newsRng.exp(this.config.newsEveryMs);
+      this.air(this.editor, this.editor.next());
     }
     for (const d of [this.editor, this.special]) for (const n of d.due(this.now, this.exchange.lastPrice)) this.publish(n.draft, n.about);
     this.events.step();
     if (this.exchange.halted) return;
     this.gate.deliver();
     this.desk.run();
-  }
-
-  /** Редакцией заведует ИИ: он прислал новости и свои слова для событий. */
-  staff(on: boolean, press: Press): void {
-    this.editor.staff(on, press.wire);
-    this.special.staff(on, press.spare);
-    this.words.add(press.lines);
-  }
-
-  get press(): PressStock {
-    const { good, bad } = this.special.stock;
-    return { wire: this.editor.stock.wire, good, bad, missing: this.words.missing };
   }
 
   publish(draft: Draft, about?: number): NewsItem {

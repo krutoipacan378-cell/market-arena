@@ -165,8 +165,6 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
       const asked = [];
       let fail = 0;
       let legends = 0;
-      let press = 0;
-      let shows = 0;
       let aide = 0;
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization, x-api-key, anthropic-version, anthropic-beta, anthropic-dangerous-direct-browser-access, content-type', 'access-control-allow-methods': '*' };
       const json = (r, body, status = 200) => r.respond({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
@@ -187,19 +185,10 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
           return reply(JSON.stringify(Object.fromEntries(ids.map((id) => [id, { about: `Проверочный человек ${id}`, bio: 'Вырос в порту', habits: 'говорит коротко', mood: `Проверочный человек ${id}`, fears: 'бедности', press: 'долгами', nerve: 0.4, kinNom: 'брат Тест', kinAcc: 'брата Теста', sin: `тайна номер ${id}`, headline: `Раскрыта тайна ${id}` }]))));
         }
         const all = JSON.stringify(body);
-        if (all.includes('Ты редакция новостей')) {
-          press++;
-          const n = (text, dir) => ({ text, dir, category: 'report', importance: 3, source: 'Проверочная газета', denial: '', confirm: '' });
-          return reply(JSON.stringify({ wire: [n('Аврора нашла медь под своим складом', 1), n('Повар Авроры ушёл к Ориону', -1), n('Аврора красит крышу', 1)], good: [n('Аврора продаёт воздух, и его берут', 1)], bad: [n('Склад Авроры ушёл под воду', -1)], lines: [] }));
-        }
-        if (all.includes('прямой эфир делового')) {
-          shows++;
-          return reply(JSON.stringify({ stories: [{ title: 'Проверочный сюжет', tone: 'up', talk: [{ who: 'anchor', text: 'Олег, что у биржи? Аврора стоит {price}.' }, { who: 'field', text: 'Тут толпа, цена за минуту {minute}!' }] }] }));
-        }
         if (all.includes('правая рука босса')) {
           aide++;
-          const deed = /Босс: Устрой обвал[^]*Ответь боссу/.test(all);
-          return reply(JSON.stringify({ text: deed ? 'Берусь, босс.' : 'Я твой человек. Начни с Ланге.', errands: deed ? [{ do: 'event', on: 'none', ally: 'none', event: 'crash', money: 0 }] : [] }));
+          const deed = /Босс: Устрой хорошую новость[^]*Ответь боссу/.test(all);
+          return reply(JSON.stringify({ text: deed ? 'Берусь, босс.' : 'Я твой человек. Начни с Ланге.', errands: deed ? [{ do: 'event', on: 'none', ally: 'none', event: 'good-news', money: 0 }] : [] }));
         }
         asked.push({ u, h: r.headers(), body });
         if (fail-- > 0) return json(r, { error: { message: 'bad key' } }, 401);
@@ -224,12 +213,10 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
       await g.click('ai-save');
       await page.waitForFunction(() => /Проверочный человек lange/.test(document.body.textContent), { timeout: 10_000 }).catch(() => say(false, 'истории людей не появились'));
       await page.waitForFunction((s) => /Я твой человек/.test(document.querySelector(s)?.textContent), { timeout: 10_000 }, T('mail-list')).catch(() => say(false, 'Исполнитель не заговорил первым'));
-      await write('Устрой обвал');
-      await page.waitForFunction((s) => /Устроено: обвал/.test(document.querySelector(s)?.textContent), { timeout: 10_000 }, T('mail-list')).catch(() => say(false, 'Исполнитель не выполнил приказ'));
-      await page.waitForFunction((s) => /Олег, что у биржи\? Аврора стоит [\d,]+ \$|Тут толпа, цена за минуту [а-я]/.test(document.querySelector(s)?.textContent), { timeout: 25_000 }, T('tv-words')).catch(() => say(false, 'ИИ не ведёт эфир'));
+      await write('Устрой хорошую новость');
+      await page.waitForFunction((s) => /Устроено: хорошая новость/.test(document.querySelector(s)?.textContent), { timeout: 10_000 }, T('mail-list')).catch(() => say(false, 'Исполнитель не выполнил приказ'));
       await g.shot('ai-aide');
-      say(press > 0 && press < 3, `запросов в редакцию ${press}`);
-      say(shows > 0 && shows < 5, `запросов на эфир ${shows}`);
+      say(!/newsroom|редакция новостей|прямой эфир/.test(JSON.stringify(asked)), 'ИИ снова пишет новости или эфир');
       say(aide > 1 && aide < 6, `запросов к Исполнителю ${aide}`);
       await g.click('mail-back');
       await g.shot('ai-people');

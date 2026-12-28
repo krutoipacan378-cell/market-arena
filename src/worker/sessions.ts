@@ -1,4 +1,3 @@
-import { cleanPress } from '../sim/news/press';
 import { LOT } from '../core/money';
 import type { Trade } from '../core/exchange';
 import { type Bar, MarketData } from '../core/market-data';
@@ -342,12 +341,6 @@ export class LiveSession implements Session {
       if (spec) this.corp?.noticed(spec.id, power ?? spec.power);
     }
     if (m.type === 'corp') say(this.corp?.command(m.cmd) ?? null, 'bad');
-    if (m.type === 'press' && this.mode === 'god') {
-      const press = cleanPress(m.press);
-      this.sim.staff(m.on === true, press);
-      // Копия «Что если» читает те же новости: различаться должны только события.
-      this.twin?.staff(m.on === true, press);
-    }
     if (m.type === 'climate' && this.mode === 'god') {
       const { fear, greed, liquidity, volatility } = m.climate;
       if (volatility !== undefined && Number.isFinite(volatility) && this.sim.tides) this.sim.tides.power = Math.min(3, Math.max(0, volatility));
@@ -468,7 +461,7 @@ export class LiveSession implements Session {
       ...(lab ? { lab: this.feed.data(this.sim.now, x.lastPrice) } : {}),
       ...(this.twin ? { twin: { last: this.twin.exchange.lastPrice, closed: this.twinClosed, current: { ...this.twin.data.current } } } : {}),
       ...(rich && this.quants ? { quants: this.quants.state() } : {}),
-      ...(rich && this.corp ? { corp: this.corp.state(), press: this.sim.press } : {}),
+      ...(rich && this.corp ? { corp: this.corp.state() } : {}),
       ...(this.corp ? { mail: this.corp.drain() } : {}),
       news: this.news,
       takerPpm: x.getFees().takerPpm,

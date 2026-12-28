@@ -9,8 +9,6 @@ export interface NewsTemplate {
   readonly size: readonly [number, number];
   readonly importance: 1 | 2 | 3;
   readonly text: string;
-  /** Источник, если его назвал автор новости. */
-  readonly source?: string;
   /** Если есть, новость выходит как слух. Правда это или нет, решает жребий. */
   readonly rumor?: {
     /** Слух оказался ложью. */

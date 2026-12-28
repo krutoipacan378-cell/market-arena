@@ -188,16 +188,8 @@ export class Messenger {
       this.update();
     });
     this.cast.start();
-    this.castAt = performance.now();
     this.minds();
   }
-  private castAt = -Infinity;
-
-  /** Люди готовы, можно занимать ИИ остальным. Дольше полминуты никого не ждём. */
-  get settled(): boolean {
-    return !this.cast || this.cast.ready === CONTACTS.length || performance.now() - this.castAt > 30_000;
-  }
-
   private minds(): void {
     const c = ai.config;
     const n = this.cast?.ready ?? 0;

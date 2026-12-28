@@ -3,7 +3,6 @@ import type { Backtest, CorpCommand, FrameMsg, GodEvent, MailLine } from '../../
 import { attr, bar, h, key, txt } from '../dom';
 import { clock, num } from '../format';
 import { Range } from '../range';
-import { Newsroom } from '../ai/newsroom';
 import { ActiveBar } from './god/active';
 import { CorpHud } from './god/hud';
 import { Messenger } from './god/messenger';
@@ -39,7 +38,6 @@ export class GodMode implements ModeView {
   readonly board: HTMLElement;
   private readonly hud: CorpHud;
   private readonly mail: Messenger;
-  private readonly newsroom: Newsroom;
   private readonly orders: OrdersPanel;
   private readonly pad: EventsPad;
   private readonly run: ScenarioProgress;
@@ -105,7 +103,6 @@ export class GodMode implements ModeView {
       mailCount.hidden = n === 0;
       txt(mailCount, String(n));
     }, (text) => this.host.say(`Исполнитель: ${text.length > 150 ? `${text.slice(0, 149).trimEnd()}…` : text}`));
-    this.newsroom = new Newsroom(host.market, (m) => this.host.send(m));
     this.orders = new OrdersPanel(host.market, corp, (client) => {
       show('mail');
       this.mail.show(client);
@@ -203,7 +200,6 @@ export class GodMode implements ModeView {
     attr(this.twin, 'aria-pressed', String(i.twin === true));
     this.log.replaceChildren();
     this.quiet.hidden = false;
-    this.newsroom.begin();
     this.mail.begin();
     this.note(this.host.market.mail);
     this.corp();
@@ -223,8 +219,6 @@ export class GodMode implements ModeView {
 
   onFrame(f: FrameMsg): void {
     this.mail.frame(f);
-    // Сначала люди: лимит запросов у ключа общий.
-    if (this.mail.settled) this.newsroom.frame(f);
     if (f.mail) this.note(f.mail);
     if (f.corp) this.corp();
   }
@@ -273,7 +267,6 @@ export class GodMode implements ModeView {
   dispose(): void {
     clearTimeout(this.feeTimer);
     this.mail.dispose();
-    this.newsroom.dispose();
     this.climate.dispose();
     this.mix.dispose();
     this.quants.dispose();

@@ -20,8 +20,6 @@ export interface Query {
   readonly timeout: number;
   /** Фоновая работа: лёгкая модель справится, а лимит выбранной нужен для разговоров. */
   readonly light?: boolean;
-  /** Подождёт: если лимиты на исходе, лучше отказаться, чем отнять запрос у разговора. */
-  readonly idle?: boolean;
 }
 
 function explain(status: number, detail: string): AiError {
@@ -155,7 +153,6 @@ function roster(c: AiConfig): Promise<string[]> {
 
 /** Сколько ждать минутный лимит, прежде чем признаться в этом боссу. */
 const PATIENCE_MS = 40_000;
-let tightAt = -Infinity;
 
 const later = (ms: number): string => {
   const s = Math.ceil(ms / 1000);
@@ -164,7 +161,6 @@ const later = (ms: number): string => {
 
 /** Идёт по моделям, пока одна не ответит. Отказавшую по лимиту не трогает, пока та отдыхает. skip: сколько первых пропустить. */
 async function patient(c: AiConfig, q: Query, signal: AbortSignal, skip = 0): Promise<string> {
-  if (q.idle && Date.now() - tightAt < 60_000) throw new AiError('Бережём лимит ключа для разговоров.');
   const ids = await roster(c).catch(() => [] as string[]);
   const line = (c.provider === 'gemini' ? bench(ids, c.model, q.light === true) : [c.model, ...spare(c.provider, ids, c.model)]).slice(skip);
   let error: unknown = new AiError('Соседней модели нет.');
@@ -180,10 +176,8 @@ async function patient(c: AiConfig, q: Query, signal: AbortSignal, skip = 0): Pr
         const status = statusOf(e);
         if (signal.aborted || status === 401 || status === 402) throw e;
         error = e;
-        if (status === 429) {
-          exhausted(c, model, (e as { detail?: string }).detail ?? '');
-          tightAt = Date.now();
-        } else if (status >= 500) busy(c, model);
+        if (status === 429) exhausted(c, model, (e as { detail?: string }).detail ?? '');
+        else if (status >= 500) busy(c, model);
         else if (status === 0) throw e;
         // Выбранную боссом модель не вычёркиваем: дело может быть в одном вопросе.
         else if (model !== c.model) useless(c, model);
@@ -192,7 +186,7 @@ async function patient(c: AiConfig, q: Query, signal: AbortSignal, skip = 0): Pr
     const wait = Math.min(...line.map((m) => resting(c, m)));
     // Кто-то свободен, но ответить не смог, или сервер просто перегружен: лимит ни при чём.
     if (!Number.isFinite(wait) || wait <= 0 || (statusOf(error) !== 0 && statusOf(error) !== 429)) throw error;
-    if (round === 0 && !q.idle && skip === 0 && wait <= PATIENCE_MS) {
+    if (round === 0 && skip === 0 && wait <= PATIENCE_MS) {
       await nap(wait + 200, signal);
       continue;
     }

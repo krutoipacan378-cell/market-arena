@@ -1,12 +1,9 @@
 import '../../styles/tv.css';
 import type { FrameMsg, NewsItem } from '../../worker/protocol';
-import { AiError } from '../ai/client';
-import { ai } from '../ai/config';
-import { direct } from '../ai/director';
 import { attr, h, icon, txt } from '../dom';
 import { pct, tone } from '../format';
 import type { Market } from '../market';
-import { CREW, facts, type Facts, fromEvent, fromNews, fromWire, live, type Phrase, review, type Shot, type Speaker, type Story } from './script';
+import { CREW, facts, type Facts, fromEvent, fromNews, fromWire, type Phrase, review, type Shot, type Speaker, type Story } from './script';
 import { canSpeak, hush, speak } from '../voice';
 import { studio, WALL } from './studio';
 
@@ -18,10 +15,6 @@ const LONG_MS = 11_000;
 const QUEUE = 3;
 /** Пауза между сюжетами, когда новостей нет. */
 const IDLE_MS = 7000;
-/** Как часто можно просить у ИИ продолжение эфира: обычно и когда случилось важное. */
-const CALM_MS = 60_000;
-const HOT_MS = 15_000;
-const MEMORY = 10;
 /** Наезды камеры: какая часть студии видна. */
 const FRAMING: Readonly<Record<Shot, string>> = { wide: '0 0 320 180', anchor: '6 42 176 99', panel: '158 52 160 90', field: '0 0 320 180' };
 
@@ -58,13 +51,6 @@ export class Tv {
   private freshAt = 0;
   private drawnAt = 0;
   private shown = false;
-  /** Эфир пишет ИИ: о чём ещё не рассказали, что уже прозвучало и идёт ли запрос. */
-  private fresh: string[] = [];
-  private said: string[] = [];
-  private hot = false;
-  private desk: AbortController | null = null;
-  private askAt = 0;
-  private misses = 0;
 
   constructor(
     private readonly market: Market,
@@ -84,7 +70,6 @@ export class Tv {
     );
     this.look();
     this.el.hidden = true;
-    ai.watch(() => this.reset());
     window.setInterval(() => this.tick(), 200);
   }
 
@@ -107,13 +92,6 @@ export class Tv {
     this.story = null;
     this.until = 0;
     this.turn = 0;
-    this.desk?.abort();
-    this.desk = null;
-    this.fresh = [];
-    this.said = [];
-    this.hot = false;
-    this.askAt = 0;
-    this.misses = 0;
     this.hush();
     txt(this.head, 'Эфир начинается');
     txt(this.words, ' ');
@@ -161,66 +139,21 @@ export class Tv {
     hush(false);
   }
 
-  private speak(p: Phrase, text: string): void {
+  private speak(p: Phrase): void {
     if (!this.saved.voice || !this.saved.on || !this.shown) return;
     const woman = p.who === 'anchor' || p.who === 'macro';
-    if (!speak(text, { woman, pitch: woman ? 1.05 : 0.75, rate: 1.15 })) this.voice.title = 'На этом компьютере нет русского голоса';
+    if (!speak(p.text, { woman, pitch: woman ? 1.05 : 0.75, rate: 1.15 })) this.voice.title = 'На этом компьютере нет русского голоса';
   }
 
   private add(make: (f: Facts, turn: number) => Story): void {
     const f = facts(this.market);
     if (!f) return;
-    let story = make(f, this.turn++);
-    if (ai.config) {
-      // Заголовок ведущая читает сразу, а разговор в студии пишет ИИ.
-      if (story.weight === 0) return;
-      const lead = story.talk[0];
-      this.fresh.push(lead ? lead.text : story.title);
-      this.fresh = this.fresh.slice(-6);
-      if (!lead) return;
-      if (story.weight > 1) {
-        this.hot = true;
-        // Написанное до этой новости уже устарело.
-        this.queue = this.queue.filter((x) => x.weight > 0);
-      }
-      story = { ...story, talk: [lead] };
-    }
+    const story = make(f, this.turn++);
     this.queue.push(story);
     this.queue.sort((a, b) => b.weight - a.weight);
     this.queue.length = Math.min(this.queue.length, QUEUE);
     // Срочное обрывает обзор, но не другую новость.
     if (this.story && story.weight > 1 && this.story.weight === 0) this.next();
-  }
-
-  /** Попросить у ИИ следующие сюжеты, пока не кончились прошлые. */
-  private async order(): Promise<void> {
-    const c = ai.config;
-    const f = facts(this.market);
-    const now = performance.now();
-    if (!c || !f || this.desk || now < this.askAt) return;
-    const desk = new AbortController();
-    this.desk = desk;
-    const { fresh } = this;
-    this.fresh = [];
-    this.hot = false;
-    try {
-      const show = await direct(c, this.market, f, fresh, this.said, desk.signal);
-      if (desk.signal.aborted) return;
-      // Пока ИИ писал, случилось важное: он сочинял про вчерашний день.
-      if (!this.hot) this.queue.push(...show);
-      this.misses = 0;
-    } catch (e) {
-      if (desk.signal.aborted) return;
-      this.misses++;
-      this.fresh = [...fresh, ...this.fresh].slice(-6);
-      if (!this.story) {
-        txt(this.head, 'Студия ждёт сценарий');
-        txt(this.who, ' ');
-        txt(this.words, e instanceof AiError ? e.message : 'ИИ не ответил.');
-      }
-    }
-    this.desk = null;
-    this.askAt = now + CALM_MS * 2 ** Math.min(4, this.misses);
   }
 
   news(list: readonly NewsItem[]): void {
@@ -273,10 +206,6 @@ export class Tv {
       if (now >= this.until) this.quiet();
       return;
     }
-    if (ai.config) {
-      if (this.hot && this.misses === 0) this.askAt = Math.min(this.askAt, now + HOT_MS);
-      if (this.queue.length === 0) void this.order();
-    }
     if (now < this.until) return;
     if (this.story && this.step + 1 < this.story.talk.length) {
       this.step++;
@@ -292,15 +221,14 @@ export class Tv {
       this.quiet();
       this.freshAt = now + IDLE_MS;
     }
-    if (now >= this.freshAt && !ai.config) this.add(review);
+    if (now >= this.freshAt) this.add(review);
   }
 
   private next(): void {
     this.story = this.queue.shift() ?? null;
     this.step = 0;
     if (!this.story) return;
-    const f = facts(this.market);
-    txt(this.head, (f && live(this.story.title, f)) ?? this.story.title);
+    txt(this.head, this.story.title);
     attr(this.el, 'data-tone', this.story.tone);
     attr(this.el, 'data-urgent', this.story.weight === 3 ? '1' : null);
     this.say();
@@ -309,19 +237,15 @@ export class Tv {
   private say(): void {
     const p = this.story?.talk[this.step];
     if (!p) return;
-    const f = facts(this.market);
-    // Цифры в реплике подставляются в ту секунду, когда она звучит.
-    const text = (f && live(p.text, f)) ?? p.text;
-    this.said = [...this.said, `${CREW[p.who].name}: ${text}`].slice(-MEMORY);
-    this.until = performance.now() + Math.min(LONG_MS, Math.max(SHORT_MS, (text.length / PACE) * 1000));
+    this.until = performance.now() + Math.min(LONG_MS, Math.max(SHORT_MS, (p.text.length / PACE) * 1000));
     const outside = p.shot === 'field';
     this.pic.inside.style.display = outside ? 'none' : '';
     this.pic.outside.style.display = outside ? '' : 'none';
     this.pic.el.setAttribute('viewBox', FRAMING[p.shot]);
     txt(this.who, `${CREW[p.who].name}, ${CREW[p.who].job}`);
-    txt(this.words, text);
+    txt(this.words, p.text);
     for (const [id, x] of Object.entries(this.pic.people)) x.talk((id as Speaker) === p.who);
-    this.speak(p, text);
+    this.speak(p);
   }
 
   private quiet(): void {

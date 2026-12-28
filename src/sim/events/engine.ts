@@ -1,4 +1,3 @@
-import type { Line } from '../news/press';
 import type { NewsItem, Side } from '../../bots/types';
 import type { Rng } from '../../core/rng';
 import { type BotSlot, NORMAL, QUOTERS } from '../bot-desk';
@@ -129,8 +128,7 @@ export class EventEngine {
     this.agenda.push({ at: this.sim.now + ms, run });
   }
 
-  private news(line: Line | readonly [Line, Readonly<Record<string, string>>], sentiment: number, category: NewsItem['category'], source: string, importance: 1 | 2 | 3 = 3, kind: NewsItem['kind'] = 'fact', about?: number): NewsItem {
-    const headline = typeof line === 'string' ? this.sim.words.say(line) : this.sim.words.say(line[0], line[1]);
+  private news(headline: string, sentiment: number, category: NewsItem['category'], source: string, importance: 1 | 2 | 3 = 3, kind: NewsItem['kind'] = 'fact', about?: number): NewsItem {
     return this.sim.publish({ headline, sentiment, category, kind, source, importance }, about);
   }
 
@@ -246,9 +244,9 @@ export class EventEngine {
       }
       case 'recession': {
         e.mod = { fear: 0.12 + 0.2 * p, liquidity: 1 - 0.35 * p };
-        const lines = ['Экономика Аркадии сокращается', 'Заводы Аркадии урезают заказы', 'Банки Аркадии перестали давать кредиты', 'Безработица в Аркадии растёт третий месяц'] as const;
-        this.news(lines[0], -0.35 - 0.35 * p, 'economy', 'Экономический час');
-        for (let i = 1; i < 4; i++) this.after((t * i) / 4, () => this.news(lines[i] as Line, -0.25 - 0.3 * p, 'economy', 'Экономический час', 2));
+        const lines = ['Экономика Аркадии сокращается', 'Заводы Аркадии урезают заказы', 'Банки Аркадии перестали давать кредиты', 'Безработица в Аркадии растёт третий месяц'];
+        this.news(lines[0] as string, -0.35 - 0.35 * p, 'economy', 'Экономический час');
+        for (let i = 1; i < 4; i++) this.after((t * i) / 4, () => this.news(lines[i] as string, -0.25 - 0.3 * p, 'economy', 'Экономический час', 2));
         return `Рецессия: ${this.drift('sell', Math.round(15 + 40 * p), 0.08 + 0.18 * p, t)} ботов сокращают акции`;
       }
       case 'stimulus': {
@@ -268,7 +266,7 @@ export class EventEngine {
         return n.headline;
       }
       case 'crash': {
-        const n = this.news(rng.pick(['Аврора признала дыру в отчётности', 'Банки требуют от фондов срочно закрыть позиции в Авроре', 'Завод Авроры остановлен на неопределённый срок'] as const), -1, 'scandal', 'Агентство «Курс»');
+        const n = this.news(rng.pick(['Аврора признала дыру в отчётности', 'Банки требуют от фондов срочно закрыть позиции в Авроре', 'Завод Авроры остановлен на неопределённый срок']), -1, 'scandal', 'Агентство «Курс»');
         const k = p / 0.7;
         const sellers = this.forced(Math.round(14 * k), Math.min(0.8, 0.45 * k), Math.min(1, 0.7 * k), t);
         return `${n.headline}. Срочно продают ${sellers} фондов, запаниковали ${this.scare(p, t)} ботов`;
@@ -338,7 +336,7 @@ export class EventEngine {
       case 'bankruptcy': {
         const s = this.free((b) => !QUOTERS.has(b.def.id)).sort((a, b) => this.equity(b) - this.equity(a) || a.id - b.id)[Math.round((1 - p) * 12)];
         if (!s) return 'Свободных фондов для банкротства не осталось';
-        this.news(['Фонд «{name}» разорён и распродаёт всё', { name: s.name }], -0.35 - 0.4 * p, 'scandal', 'Агентство «Курс»');
+        this.news(`Фонд «${s.name}» разорён и распродаёт всё`, -0.35 - 0.4 * p, 'scandal', 'Агентство «Курс»');
         this.order(s, 'sell', 1, t * 0.6, 'close', 24);
         if (s.account.shares === 0) s.out = 'closed';
         this.scare(0.25 * p, t);
@@ -411,7 +409,7 @@ export class EventEngine {
         if (!s) return 'Пророков сегодня нет';
         const up = rng.chance(0.5);
         const from = sim.exchange.lastPrice;
-        const id = this.news([up ? '{name} видел сон: Аврора пойдёт вверх' : '{name} видел сон: Аврора пойдёт вниз', { name: s.name }], (up ? 1 : -1) * (0.36 + 0.3 * p), 'absurd', 'Канал «Шёпот рынка»', 3, 'rumor').id;
+        const id = this.news(`${s.name} видел сон: Аврора пойдёт ${up ? 'вверх' : 'вниз'}`, (up ? 1 : -1) * (0.36 + 0.3 * p), 'absurd', 'Канал «Шёпот рынка»', 3, 'rumor').id;
         const n = this.crowd(['herd', 'noise', 'newbie', 'panic', 'martingale'], up ? 'buy' : 'sell', 0.25 + 0.5 * p, 0.3, t * 0.7);
         this.after(t * 0.9, () => {
           const move = sim.exchange.lastPrice / from - 1;
@@ -432,7 +430,7 @@ export class EventEngine {
         const s = this.free((b) => !QUOTERS.has(b.def.id)).sort((a, b) => this.equity(b) - this.equity(a) || a.id - b.id)[0];
         if (!s) return 'Все клавиатуры заняты';
         this.hush([s], t, 'cat', 0.012 + 0.03 * p, 500);
-        this.news(['На клавиатуру фонда «{name}» лёг кот', { name: s.name }], -0.02, 'absurd', 'Соцсеть «Чик»', 2);
+        this.news(`На клавиатуру фонда «${s.name}» лёг кот`, -0.02, 'absurd', 'Соцсеть «Чик»', 2);
         return `${s.name}: по клавишам ходит кот`;
       }
     }

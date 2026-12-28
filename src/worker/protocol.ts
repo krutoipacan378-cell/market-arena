@@ -12,7 +12,6 @@ import type { FundId, Lever } from '../bots/quant-watch';
 import type { Backtest, BacktestSpec } from '../sim/desk/signals';
 import type { QuantState } from '../sim/quant-funds';
 import type { Bonds, ChatMsg } from '../sim/desk/whales';
-import type { Press, PressStock } from '../sim/news/press';
 import type { CorpCommand, CorpState, MailLine, ReplyCommand } from '../sim/corp/corp';
 import type { EvolutionState } from '../sim/evolution';
 
@@ -70,8 +69,6 @@ export type ToWorker =
   | { readonly type: 'mix'; readonly mix: Readonly<Record<string, number>> }
   /** «Бог»: приказ корпорации — связи, заказы, своя сделка, лоббисты. */
   | { readonly type: 'corp'; readonly cmd: CorpCommand }
-  /** «Бог»: новости и слова для событий пишет ИИ. on: false возвращает шаблоны. */
-  | { readonly type: 'press'; readonly on: boolean; readonly press: Press }
   /** «Бог»: сила ставки квант-фонда и сломана ли его модель. */
   | { readonly type: 'quant'; readonly fund: FundId; readonly lever: Partial<Lever> }
   /** «Бог»: все квант-фонды разом распродают акции. */
@@ -354,8 +351,6 @@ export interface FrameMsg {
   readonly quants?: QuantState;
   /** «Бог»: корпорация и гонка квант-фирм. Раз в ~0,5 с. */
   readonly corp?: CorpState;
-  /** «Бог»: сколько новостей осталось в редакции. */
-  readonly press?: PressStock;
   /** «Бог»: новые строки переписки с прошлого кадра. */
   readonly mail?: readonly MailLine[];
   /** Деск: книга, модели, роботы, киты. Приходит в каждом кадре режима. */

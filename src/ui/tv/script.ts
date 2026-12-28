@@ -78,13 +78,6 @@ const usd = (v: number): string => `${num(v, 2)} $`;
 const moved = (v: number): string => (Math.abs(v) < 0.0005 ? 'почти не изменилась' : `${v > 0 ? 'выросла' : 'упала'} на ${pct(Math.abs(v), 1, false)}`);
 const end = (s: string): string => (/[.!?…]$/.test(s) ? s : `${s}.`);
 
-/** Подставить в реплику то, что верно прямо сейчас. null: в реплике метка, которой нет. */
-export function live(text: string, f: Facts): string | null {
-  const now: Readonly<Record<string, string>> = { price: usd(f.price), minute: moved(f.minute), day: moved(f.day), leader: f.leader?.firm ?? 'лидер', last: f.last?.firm ?? 'аутсайдер' };
-  const out = text.replace(/\{(\w+)\}/g, (all, k: string) => now[k] ?? all);
-  return /[{}]/.test(out) ? null : out;
-}
-
 /** Репортёр у здания биржи: что происходит с ценой прямо сейчас. */
 function street(f: Facts, turn: number): Phrase {
   const text = f.halted

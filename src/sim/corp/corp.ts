@@ -357,7 +357,7 @@ export class Corp {
     this.warned = false;
     this.post('desk', `Обыск в «${CORP_NAME}»: штраф ${usd(fine)}${broken.length > 0 ? ', активные заказы сорваны' : ''}.`, 'bad');
     this.stir('shade', `Надзор пришёл с обыском. Штраф ${usd(fine)}.`, 'bad');
-    this.sim.publish({ headline: this.sim.words.say('Финансовый надзор ищет тех, кто двигал цену Авроры'), sentiment: -0.25, category: 'regulator', kind: 'fact', source: 'Финансовый надзор', importance: 2 });
+    this.sim.publish({ headline: 'Финансовый надзор ищет тех, кто двигал цену Авроры', sentiment: -0.25, category: 'regulator', kind: 'fact', source: 'Финансовый надзор', importance: 2 });
   }
 
   private get lobbyPrice(): number {
