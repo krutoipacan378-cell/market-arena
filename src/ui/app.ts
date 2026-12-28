@@ -1,3 +1,4 @@
+import { watchVersion } from './fresh';
 import type { Achievement } from '../game/achievements';
 import { Profile } from '../game/profile';
 import { EVENTS } from '../sim/events/catalog';
@@ -127,6 +128,7 @@ export class App implements Host {
     this.leaders = new Leaders(this.market, pick);
     this.card = new BotCard(this.market, () => this.select(null));
     this.tv = new Tv(this.market, () => this.measure());
+    watchVersion(() => this.inMenu && !document.querySelector('dialog[open]'), (text) => this.say(text));
     this.stage = new Stage(this.market, this.lab.el, this.news.toasts, this.tv.el);
     this.menu = new Menu(this.market, {
       desk: () => this.openDesk(),
