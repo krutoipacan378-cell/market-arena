@@ -1,0 +1,671 @@
+.scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.no-scene body {
+  background:
+    repeating-linear-gradient(0deg, var(--lattice) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, var(--lattice) 0 1px, transparent 1px 40px), var(--ground);
+}
+
+/* Шапка и три колонки. В колонке панели стоят друг под другом, поэтому наложиться не могут. */
+.app {
+  --left: 316px;
+  --right: 320px;
+  --chart: clamp(240px, 38vh, 420px);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 'top top top' auto 'left mid right' minmax(0, 1fr) / min(var(--left), 36vw) minmax(0, 1fr) min(var(--right), 31vw);
+  pointer-events: none;
+}
+.app > *,
+.panel,
+.split {
+  pointer-events: auto;
+}
+.app > .col,
+.stage,
+.slot {
+  pointer-events: none;
+}
+.slot > * {
+  pointer-events: auto;
+}
+.app[data-mode='evolution'] {
+  --left: 372px;
+}
+.app[data-twin] {
+  --chart: clamp(280px, 48vh, 560px);
+}
+/* Погода красит только акценты: рамку шапки, окно сцены и метку. */
+.app[data-weather='tense'] {
+  --mood: var(--tense);
+}
+.app[data-weather='storm'] {
+  --mood: var(--down);
+}
+.app[data-weather='euphoria'] {
+  --mood: var(--up);
+}
+.app[data-weather='halted'] {
+  --mood: var(--text);
+}
+.app[data-screen='menu'] > :not(.menu, .fps) {
+  display: none !important;
+}
+.app[data-screen='game'] > .menu {
+  display: none;
+}
+
+.top {
+  grid-area: top;
+}
+.col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.col--left {
+  grid-area: left;
+}
+.col--mid {
+  grid-area: mid;
+}
+.col--right {
+  grid-area: right;
+}
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mood) 55%, transparent);
+  transition: box-shadow 1.2s;
+}
+
+/* Панель: заголовок-ручка и содержимое. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--plate);
+}
+.col > .panel ~ .panel,
+.col > .stage ~ .panel {
+  border-top: 1px solid var(--line);
+}
+.col--left > .panel {
+  border-right: 1px solid var(--line);
+}
+.col--right > .panel {
+  border-left: 1px solid var(--line);
+}
+.col:not(.col--mid)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--plate);
+}
+.panel__head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 32px;
+  padding: 0 4px 0 2px;
+  cursor: grab;
+}
+.panel__title {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-2);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel__grip,
+.panel__fold {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text-3);
+}
+.panel__grip {
+  cursor: grab;
+  touch-action: none;
+}
+.panel__grip .icon {
+  stroke-width: 2.2;
+}
+.panel__fold {
+  width: 28px;
+  margin-left: auto;
+}
+.panel__fold .icon {
+  transition: transform var(--quick);
+}
+.panel[data-closed] .panel__fold .icon {
+  transform: rotate(-90deg);
+}
+.panel__own {
+  padding-left: 2px !important;
+  cursor: grab;
+}
+@media (hover: hover) {
+  .panel__grip:hover,
+  .panel__fold:hover {
+    background: var(--key);
+    color: var(--text);
+  }
+}
+.panel__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.panel__body > *,
+.slot > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.slot {
+  display: flex;
+  flex-direction: column;
+}
+.dock {
+  padding: 4px var(--pad) var(--pad);
+  overflow: hidden auto;
+}
+.detail {
+  padding: 4px var(--pad) var(--pad);
+  overflow: hidden auto;
+}
+.sidebox__tabs {
+  display: flex;
+  gap: 16px;
+  height: 100%;
+  padding-left: 4px;
+}
+.sidebox__tabs button,
+.tabs button {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-2);
+}
+.sidebox__tabs button[aria-pressed='true'],
+.tabs button[aria-pressed='true'] {
+  border-color: var(--you);
+  color: var(--text);
+  font-weight: 600;
+}
+.app[data-side='tape'] .leaders,
+.app[data-side='leaders'] .tape {
+  display: none;
+}
+.app[data-mode='replay'] .sidebox__tabs button[data-side='tape'] {
+  display: none;
+}
+.tabs {
+  display: none;
+}
+
+/* Границы: видимая линия тонкая, зона захвата широкая. */
+.split {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  touch-action: none;
+}
+.split::after {
+  content: '';
+  position: absolute;
+  background: var(--you);
+  opacity: 0;
+  transition: opacity var(--quick);
+}
+.split--h {
+  height: 8px;
+  margin: -4px 0;
+  cursor: row-resize;
+}
+.split--h::after {
+  inset: 3px 0;
+}
+.split--v {
+  position: absolute;
+  inset: 0 -4px 0 auto;
+  width: 8px;
+  cursor: col-resize;
+}
+.col--right .split--v {
+  inset: 0 auto 0 -4px;
+}
+.split--v::after {
+  inset: 0 3px;
+}
+.split:hover::after,
+.split:focus-visible::after,
+.split:active::after {
+  opacity: 1;
+}
+.split:focus-visible {
+  outline: none;
+}
+.app[data-resize] {
+  user-select: none;
+}
+.app[data-resize='h'] {
+  cursor: row-resize;
+}
+.app[data-resize='v'] {
+  cursor: col-resize;
+}
+
+/* Перетаскивание */
+.app[data-drag],
+.app[data-drag] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.app[data-drag='control'] [data-panel='control'],
+.app[data-drag='detail'] [data-panel='detail'],
+.app[data-drag='chart'] [data-panel='chart'],
+.app[data-drag='book'] [data-panel='book'],
+.app[data-drag='flow'] [data-panel='flow'] {
+  opacity: 0.45;
+}
+.app > .dropmark {
+  position: fixed;
+  z-index: 20;
+  height: 4px;
+  background: var(--you);
+  pointer-events: none;
+}
+.app > .dragghost {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 21;
+  padding: 6px 12px;
+  border-radius: var(--r);
+  background: var(--you);
+  color: var(--on-you);
+  font-weight: 600;
+  pointer-events: none;
+}
+.panelmenu {
+  position: fixed;
+  inset: auto;
+  min-width: 168px;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--plate-2);
+  color: var(--text);
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 10px 28px var(--shade);
+}
+.panelmenu button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  text-align: left;
+}
+.panelmenu button:hover,
+.panelmenu button:focus-visible {
+  background: var(--key-hi);
+}
+
+/* Один график или два рядом. */
+.duo {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.duo__main {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.duo__copy {
+  display: none;
+}
+.duo[data-on] {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+}
+.duo[data-on] .duo__copy {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line-2);
+}
+.duo__bar {
+  display: flex;
+  justify-content: space-between;
+  grid-column: 1 / -1;
+  gap: 4px 16px;
+  padding: 6px var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--plate-2);
+  color: var(--text-2);
+}
+.duo__bar b:not([data-tone='up'], [data-tone='down']) {
+  color: var(--text);
+}
+
+/* Лаборатория занимает окно сцены. */
+.labbox {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--ground);
+  pointer-events: auto;
+}
+.labbox__note {
+  place-self: center;
+  max-width: 40ch;
+  padding: 16px;
+  text-align: center;
+}
+.app[data-view='lab'] .stage__help,
+.app[data-view='lab'] .legend {
+  display: none;
+}
+
+.loading {
+  position: fixed;
+  inset: 45% auto auto 50%;
+  translate: -50% 0;
+  padding: 10px 18px;
+  border-radius: var(--r);
+  background: var(--plate-2);
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.fps {
+  position: fixed;
+  left: 8px;
+  bottom: 6px;
+  z-index: 5;
+  padding: 1px 6px;
+  background: var(--veil);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.app > .fps {
+  pointer-events: none;
+}
+
+/* Вход в игру: шапка и колонки выезжают со своих сторон. Выход мгновенный. */
+.app[data-screen='game'] .top {
+  animation: from-top 320ms var(--ease) backwards;
+}
+.app[data-screen='game'] .col--left > .panel {
+  animation: from-left 380ms var(--ease) backwards;
+}
+.app[data-screen='game'] .col--right > .panel {
+  animation: from-right 380ms var(--ease) backwards;
+}
+.app[data-screen='game'] .col--mid > .panel {
+  animation: from-below 380ms var(--ease) backwards;
+}
+@keyframes from-top {
+  from {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+}
+@keyframes from-left {
+  from {
+    transform: translateX(-32px);
+    opacity: 0;
+  }
+}
+@keyframes from-right {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+@keyframes from-below {
+  from {
+    transform: translateY(32px);
+    opacity: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .panel[data-closed] > .panel__body:not(:has(.panel__own)),
+  .panel[data-closed] .chart > :not(.panel__own),
+  .panel[data-closed] .duo__bar,
+  .panel[data-closed] .duo__copy {
+    display: none !important;
+  }
+  .panel[data-closed] .chart,
+  .panel[data-closed] .duo {
+    display: block;
+  }
+}
+@media (max-width: 1240px) {
+  .app {
+    --left: 292px;
+    --right: 264px;
+  }
+  .app[data-mode='evolution'] {
+    --left: 330px;
+  }
+}
+@media (max-height: 760px) and (min-width: 1024px) {
+  .app {
+    --chart: 236px;
+  }
+}
+
+/* Телефон и планшет: сцена сверху, одна панель, управление под пальцем. Колонки «растворяются». */
+@media (max-width: 1023px) {
+  .app,
+  .app[data-mode='evolution'] {
+    grid-template:
+      'top' auto
+      'stage' minmax(72px, 0.8fr)
+      'tabs' 44px
+      'pane' minmax(150px, 1fr)
+      'dock' auto / minmax(0, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .app[data-mode='evolution'] {
+    grid-template-rows: auto minmax(72px, 0.5fr) 44px minmax(150px, 1fr) auto;
+  }
+  .col,
+  .panel,
+  .panel__body,
+  .slot {
+    display: contents;
+  }
+  .panel__head,
+  .panel__grip,
+  .panel__fold,
+  .split,
+  .col::before {
+    display: none !important;
+  }
+  .panel__own {
+    padding-left: 6px !important;
+  }
+  .stage {
+    grid-area: stage;
+  }
+  .dock {
+    grid-area: dock;
+    max-height: 62dvh;
+    padding: 8px 10px 10px;
+    border-top: 1px solid var(--line);
+    background: var(--plate);
+  }
+  .tabs {
+    grid-area: tabs;
+    display: flex;
+    background: var(--plate);
+    border-block: 1px solid var(--line);
+  }
+  .tabs button {
+    flex: 1;
+    font-size: 14px;
+  }
+  .app .duo,
+  .app .book,
+  .app .tape,
+  .app .leaders,
+  .app .detail {
+    grid-area: pane;
+    display: none;
+    min-height: 0;
+    background: var(--plate);
+  }
+  .app[data-tab='chart'] .duo,
+  .app[data-tab='book'] .book {
+    display: grid;
+  }
+  .app[data-tab='tape'] .tape,
+  .app[data-tab='leaders'] .leaders {
+    display: flex;
+  }
+  .app[data-tab='detail'] .detail {
+    display: block;
+    padding: 10px;
+  }
+  .app[data-mode='replay'] .tabs button[data-testid='tab-tape'] {
+    display: none;
+  }
+  /* Два графика один под другим; ради них сцена уступает место.
+     У копии заголовок ниже, поэтому поля графиков выходят одной высоты. */
+  .app[data-tab='chart'] .duo[data-on] {
+    display: flex;
+    flex-direction: column;
+  }
+  .duo[data-on] .duo__main {
+    flex: 1 1 44px;
+  }
+  .duo[data-on] .duo__copy {
+    flex: 1 1 22px;
+  }
+  .duo__copy .chart {
+    grid-template-rows: 22px 18px minmax(0, 1fr);
+  }
+  .duo[data-on] .duo__copy {
+    border: 0;
+    border-top: 1px solid var(--line-2);
+  }
+  .duo__bar {
+    flex-wrap: wrap;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+  .duo__bar > :nth-child(2) {
+    order: 1;
+  }
+  .app[data-twin][data-tab='chart'] {
+    grid-template-rows: auto minmax(64px, 0.2fr) 44px minmax(300px, 1fr) auto;
+  }
+  /* Лаборатория: весь экран между шапкой и управлением. */
+  .app[data-view='lab'],
+  .app[data-view='lab'][data-mode] {
+    grid-template: 'top' auto 'stage' minmax(0, 1fr) 'dock' auto / minmax(0, 1fr);
+  }
+  .app[data-view='lab'] :is(.tabs, .duo, .book, .tape, .leaders, .detail) {
+    display: none !important;
+  }
+  kbd {
+    display: none;
+  }
+  .keylist kbd {
+    display: inline-block;
+  }
+  .key {
+    min-height: 44px;
+  }
+  .seg button,
+  .speed button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .seg,
+  .speed {
+    gap: 0;
+    padding: 0;
+  }
+  .seg button {
+    padding: 0 6px;
+  }
+}
+
+/* Мало высоты: сцене не остаётся места, её плашки видны поверх панели. */
+@media (max-width: 1023px) and (max-height: 700px) {
+  .app,
+  .app[data-mode='evolution'],
+  .app[data-twin][data-tab='chart'] {
+    grid-template: 'top' auto 'tabs' 44px 'pane' minmax(110px, 1fr) 'dock' auto / minmax(0, 1fr);
+  }
+  .app .stage {
+    grid-area: pane;
+    z-index: 1;
+  }
+  .app[data-view='lab'] .stage {
+    grid-area: stage;
+  }
+  .stage::before,
+  .stage__help {
+    display: none;
+  }
+}
+
+/* Телефон лёжа: управление справа. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 520px) {
+  .app,
+  .app[data-mode='evolution'],
+  .app[data-twin][data-tab='chart'] {
+    grid-template: 'top dock' auto 'tabs dock' 44px 'pane dock' minmax(0, 1fr) / minmax(0, 1fr) 360px;
+  }
+  .app[data-view='lab'],
+  .app[data-view='lab'][data-mode] {
+    grid-template: 'top dock' auto 'stage dock' minmax(0, 1fr) / minmax(0, 1fr) 360px;
+  }
+  .dock {
+    max-height: none;
+    border-left: 1px solid var(--line);
+  }
+  .app[data-tab='chart'] .duo[data-on] {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .duo__copy .chart {
+    grid-template-rows: 44px 18px minmax(0, 1fr);
+  }
+}

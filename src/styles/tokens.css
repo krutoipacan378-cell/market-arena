@@ -1,0 +1,309 @@
+/* Onest: у цифр одинаковая ширина, есть кириллица. Лицензия рядом, в src/assets/fonts/OFL.txt. */
+@font-face {
+  font-family: Onest;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/onest-cyrillic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: Onest;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/onest-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Приборная панель. Пять тем, цвет --you всегда значит «это ты». Контраст текста ≥ 4,5 во всех темах. */
+:root {
+  color-scheme: dark;
+  --ground: #0d0f12;
+  --plate: #121518;
+  --plate-2: #181c20;
+  --key: #20252a;
+  --key-hi: #2a3037;
+  --key-edge: #0a0c0e;
+  --line: #252a30;
+  --line-2: #3a4149;
+  --text: #ece7dd;
+  --text-2: #b3aea3;
+  --text-3: #928e85;
+  --up: #3fb59b;
+  --down: #ef6a57;
+  --you: #f4c531;
+  --you-hi: #ffd84f;
+  --you-edge: #9c7a0d;
+  --on-you: #17130a;
+  /* Погода «напряжение» и важные новости. */
+  --tense: #e09a4a;
+  /* Текст поверх заливки цветом роста, падения, напряжения. */
+  --on-tone: #0d0f12;
+  --grid: rgb(236 231 221 / 0.07);
+  --hair: rgb(236 231 221 / 0.4);
+  /* Светлая кромка клавиш, полупрозрачная плашка над сценой, затемнение под окном, тень. */
+  --shine: rgb(255 255 255 / 0.07);
+  --shine-you: rgb(255 255 255 / 0.4);
+  --veil: rgb(18 21 24 / 0.95);
+  --scrim: rgb(6 7 9 / 0.66);
+  --shade: rgb(0 0 0 / 0.5);
+  --knob: #8d877b;
+  --lattice: rgb(236 231 221 / 0.035);
+
+  --you-wash: color-mix(in srgb, var(--you) 12%, transparent);
+  /* Цвет погоды рынка: меняется через [data-weather]. */
+  --mood: var(--line-2);
+
+  --font: Onest, 'Segoe UI', Roboto, system-ui, sans-serif;
+  --r: 3px;
+  --pad: 12px;
+  --quick: 120ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Торговый зал: сине-серый экран, голубым всё, что нажимает или ставит игрок. Тема по умолчанию. */
+[data-theme='street'] {
+  --ground: #0a1118;
+  --plate: #0f1822;
+  --plate-2: #16222e;
+  --key: #1c2a38;
+  --key-hi: #273a4d;
+  --key-edge: #070c12;
+  --line: #1e2c3a;
+  --line-2: #33465a;
+  --text: #e8eef4;
+  --text-2: #a9b7c6;
+  --text-3: #8294a6;
+  --up: #2fbf8a;
+  --down: #f2606a;
+  --you: #6db3ff;
+  --you-hi: #8cc4ff;
+  --you-edge: #2f6ba8;
+  --on-you: #07121e;
+  --tense: #f0a94b;
+  --on-tone: #0a1118;
+  --grid: rgb(190 212 236 / 0.07);
+  --hair: rgb(214 228 244 / 0.4);
+  --veil: rgb(15 24 34 / 0.96);
+  --scrim: rgb(4 8 13 / 0.68);
+  --knob: #7b8c9d;
+  --lattice: rgb(190 212 236 / 0.035);
+  --r: 4px;
+}
+
+/* Глубокая ночь: сине-чёрный. */
+[data-theme='midnight'] {
+  --ground: #060a14;
+  --plate: #0b1120;
+  --plate-2: #111a2d;
+  --key: #18233b;
+  --key-hi: #22304e;
+  --key-edge: #04070e;
+  --line: #1c2740;
+  --line-2: #33446a;
+  --text: #e4eaf6;
+  --text-2: #a7b3ca;
+  --text-3: #8794b0;
+  --up: #3dbd9c;
+  --down: #f5745f;
+  --you: #ffcb52;
+  --you-hi: #ffd97c;
+  --you-edge: #a5781a;
+  --on-you: #1a1405;
+  --tense: #e9a052;
+  --on-tone: #060a14;
+  --grid: rgb(190 208 244 / 0.08);
+  --hair: rgb(214 226 250 / 0.42);
+  --veil: rgb(11 17 32 / 0.95);
+  --scrim: rgb(2 4 10 / 0.7);
+  --knob: #7f8aa3;
+  --lattice: rgb(190 208 244 / 0.04);
+}
+
+/* Старый биржевой терминал: янтарь на чёрном, свои заявки белым. */
+[data-theme='terminal'] {
+  --ground: #050401;
+  --plate: #0b0904;
+  --plate-2: #141007;
+  --key: #1f180a;
+  --key-hi: #2e2410;
+  --key-edge: #000;
+  --line: #2a2110;
+  --line-2: #4d3c18;
+  --text: #ffb638;
+  --text-2: #d3933a;
+  --text-3: #ab7a35;
+  --up: #56c96b;
+  --down: #ff6a4d;
+  --you: #fff0cc;
+  --you-hi: #fff;
+  --you-edge: #a8925c;
+  --on-you: #1a1203;
+  --tense: #ff9d2e;
+  --on-tone: #050401;
+  --grid: rgb(255 182 56 / 0.1);
+  --hair: rgb(255 182 56 / 0.45);
+  --shine: rgb(255 200 110 / 0.08);
+  --veil: rgb(11 9 4 / 0.96);
+  --scrim: rgb(0 0 0 / 0.72);
+  --shade: rgb(0 0 0 / 0.7);
+  --knob: #8a6122;
+  --lattice: rgb(255 182 56 / 0.04);
+  --r: 0px;
+}
+
+/* Деловая газета: бумага, чёрная краска, пометки синей ручкой. */
+[data-theme='paper'] {
+  color-scheme: light;
+  --ground: #e3dccf;
+  --plate: #f5f0e6;
+  --plate-2: #ece5d8;
+  --key: #ddd4c4;
+  --key-hi: #d0c6b4;
+  --key-edge: #b5a992;
+  --line: #d3c9b8;
+  --line-2: #a89d8b;
+  --text: #1c1a17;
+  --text-2: #4d4840;
+  --text-3: #5f594f;
+  --up: #0a6650;
+  --down: #ad2a1c;
+  --you: #1d4e89;
+  --you-hi: #255fa6;
+  --you-edge: #123357;
+  --on-you: #fff;
+  --tense: #8a4b08;
+  --on-tone: #fff;
+  --grid: rgb(28 26 23 / 0.1);
+  --hair: rgb(28 26 23 / 0.45);
+  --shine: rgb(255 255 255 / 0.55);
+  --shine-you: rgb(255 255 255 / 0.22);
+  --veil: rgb(245 240 230 / 0.96);
+  --scrim: rgb(60 53 43 / 0.5);
+  --shade: rgb(60 50 35 / 0.28);
+  --knob: #8f8676;
+  --lattice: rgb(28 26 23 / 0.05);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+* {
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+}
+html {
+  background: var(--ground);
+}
+body {
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--text);
+  font: 400 14px/1.4 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+h1,
+h2,
+h3 {
+  font-size: inherit;
+  font-weight: 600;
+  text-wrap: balance;
+}
+b,
+strong {
+  font-weight: 600;
+}
+small {
+  font-size: 12px;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+[data-tone='up'] {
+  color: var(--up);
+}
+[data-tone='down'] {
+  color: var(--down);
+}
+:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+::selection {
+  background: var(--you);
+  color: var(--on-you);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon--solid {
+  fill: currentColor;
+}
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+.dot--big {
+  width: 12px;
+  height: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+.calm *,
+.calm *::before,
+.calm *::after {
+  animation-duration: 1ms !important;
+  transition-duration: 1ms !important;
+}
+
+/* Окно получает фокус само, рамка вокруг него ничего не подсказывает. */
+dialog:focus-visible {
+  outline: none;
+}

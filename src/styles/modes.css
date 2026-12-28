@@ -1,0 +1,432 @@
+/* Игрок */
+.quote,
+.evo,
+.trade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.acct {
+  display: grid;
+  gap: 8px;
+}
+.acct__pnl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+}
+.acct__pnl > span:first-child {
+  grid-column: 1 / -1;
+}
+.acct span,
+.acct__risk,
+.acct__pnl span {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.pnlbig {
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.acct__stock {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+.scale {
+  container-type: inline-size;
+  position: relative;
+  grid-column: 1 / -1;
+  height: 18px;
+  margin-top: 4px;
+  border-bottom: 1px solid var(--line-2);
+  background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 5%) 0 100% / 100% 6px no-repeat;
+}
+.scale__zero {
+  position: absolute;
+  inset: 2px auto 0 50%;
+  width: 1px;
+  background: var(--text-2);
+}
+.scale__needle {
+  position: absolute;
+  inset: 0 auto -2px calc(50% - 2px);
+  width: 5px;
+  border-radius: 1px;
+  background: var(--you);
+  transition: transform 160ms ease-out;
+}
+.scale[data-heavy] .scale__needle {
+  background: var(--down);
+}
+.scale__ends {
+  display: flex;
+  justify-content: space-between;
+  grid-column: 1 / -1;
+}
+.scale__ends span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.acct__risk b {
+  color: var(--text);
+}
+.acct--buy .pnlbig,
+.acct--sell .pnlbig {
+  animation: blink 420ms ease-out;
+}
+@keyframes blink {
+  from {
+    color: var(--you);
+  }
+}
+.quote__prices,
+.quote__tools,
+.trade__fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.quote__facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.quote__facts b {
+  color: var(--text);
+}
+.quote__facts b[data-tone='down'] {
+  color: var(--down);
+}
+.quote__facts b[data-tone='up'] {
+  color: var(--up);
+}
+.verdict {
+  min-height: 34px;
+  padding-left: 10px;
+  border-left: 3px solid var(--line-2);
+  font-size: 13px;
+  line-height: 17px;
+}
+.verdict[data-tone='warn'] {
+  border-color: var(--you);
+}
+.verdict[data-tone='bad'] {
+  border-color: var(--down);
+}
+.quote__size {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 8px;
+}
+.quote__size .seg {
+  height: 44px;
+}
+.quote__size .seg button {
+  min-width: 0;
+  padding: 0;
+}
+.quote__go {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px;
+}
+.quote__go .key {
+  min-height: 46px;
+  font-size: 15px;
+}
+.quote__tools .key {
+  min-height: 42px;
+  padding: 4px 8px;
+}
+.quote__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.quote__foot .key {
+  min-height: 30px;
+  flex: none;
+}
+.quote__status {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.quote__status::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+.quote__status[data-live]::before {
+  background: var(--up);
+  box-shadow: none;
+}
+.parts {
+  display: grid;
+  gap: 2px;
+}
+.part {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1px 12px;
+  padding: 3px 0;
+}
+.part dt {
+  color: var(--text-2);
+}
+.part b {
+  font-weight: 400;
+}
+.part__bar {
+  grid-column: 1 / -1;
+  height: 2px;
+  background: var(--line);
+}
+.part__bar i {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: var(--text-3);
+}
+.part__bar i[data-tone='up'] {
+  background: var(--up);
+}
+.part__bar i[data-tone='down'] {
+  background: var(--down);
+}
+.part--sum {
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line-2);
+}
+.part--sum dt,
+.part--sum b {
+  color: var(--text);
+  font-weight: 600;
+}
+.acct__cash {
+  margin-top: 8px;
+  color: var(--text-2);
+}
+.acct__cash b {
+  color: var(--text);
+}
+.detail > .key {
+  width: 100%;
+  margin-top: 14px;
+}
+
+/* Эволюция */
+.evo__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--text-2);
+}
+.evo__gen {
+  color: var(--text);
+  font-size: 24px;
+}
+.evo__champ .dot {
+  margin-right: 8px;
+}
+.shares__canvas {
+  display: block;
+  width: 100%;
+  height: 170px;
+  touch-action: pan-y;
+}
+.shares__tip,
+.pnl__tip {
+  min-height: 36px;
+  padding: 6px 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.evo__table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+}
+.evo__table th {
+  overflow: hidden;
+  font-weight: 400;
+  text-align: left;
+}
+.evo__table thead th {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.evo__table thead th:nth-child(n + 2),
+.evo__table td {
+  width: 8ch;
+  text-align: right;
+  white-space: nowrap;
+}
+.evo__table tr {
+  height: 23px;
+}
+.evo__table .dot {
+  margin-right: 8px;
+}
+.evo__row--on {
+  background: var(--key);
+}
+.evo__row--out th {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+/* Реплей */
+.trade__sum {
+  display: grid;
+  gap: 2px;
+}
+.trade__have {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.trade__pick {
+  display: grid;
+  gap: 8px;
+}
+.trade .seg button {
+  min-height: 34px;
+}
+.trade__fields .field__label {
+  font-size: 12px;
+}
+.trade__fields input {
+  font-size: 15px;
+}
+.trade__fields .field__row {
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+}
+.trade__cost {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.trade > .key {
+  min-height: 46px;
+  font-size: 15px;
+}
+
+@media (max-width: 1023px) {
+  .quote,
+  .evo,
+  .trade {
+    gap: 7px;
+  }
+  .acct {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 18px;
+  }
+  .pnlbig {
+    font-size: 24px;
+  }
+  .acct__pnl {
+    grid-row: 1 / 3;
+    grid-template-columns: auto;
+    align-content: start;
+    min-width: 128px;
+  }
+  .scale {
+    height: 12px;
+    margin: 0;
+  }
+  .acct .scale__ends {
+    display: none;
+  }
+  .acct__risk {
+    margin-top: 3px;
+    text-align: right;
+  }
+  .field__label {
+    font-size: 12px;
+  }
+  .quote .field__row {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  .quote__size .field__label {
+    display: none;
+  }
+  /* Плотная сетка: ряд кнопок и строка состояния собираются из разных блоков. */
+  .quote {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .quote > * {
+    grid-column: 1 / -1;
+  }
+  .quote__go,
+  .quote__foot {
+    display: contents;
+  }
+  .quote__go .key--primary,
+  .quote .quote__status,
+  .quote .verdict {
+    grid-column: span 2;
+  }
+  .quote .verdict,
+  .quote__status {
+    min-height: 17px;
+    overflow: hidden;
+    line-height: 17px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .quote .verdict {
+    grid-column: 1 / -1;
+  }
+  .quote .quote__status {
+    order: -1;
+    display: none;
+  }
+  .quote__go .key,
+  .quote__foot .key {
+    min-height: 46px;
+    padding-inline: 6px;
+  }
+  .quote__tools {
+    order: 1;
+  }
+  .quote__tools .key {
+    min-height: 44px;
+  }
+  .trade__pick {
+    grid-template-columns: 1fr 1fr;
+  }
+  .trade__sum {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+  .trade__fields .field__row {
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+  }
+  .trade .seg button {
+    min-height: 40px;
+  }
+  .shares__canvas {
+    height: 130px;
+  }
+}
+.trade .acct__pnl {
+  grid-template-columns: minmax(0, 1fr);
+}
+.evo__table th {
+  white-space: nowrap;
+}
+.evo__table thead th:nth-child(n + 2),
+.evo__table td {
+  width: 7.5ch;
+}

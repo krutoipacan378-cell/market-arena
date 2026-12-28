@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Стенд графика</title>
+    <style>
+      /* transform у предка: полный экран и карточка обязаны это пережить. */
+      #box { position: absolute; inset: auto 0 0 0; height: 380px; transform: translateZ(0); overflow: hidden; }
+      #box > .chart { height: 100%; }
+      @media (max-width: 700px) { #box { height: 300px; bottom: 240px; } }
+    </style>
+  </head>
+  <body>
+    <div id="box"></div>
+    <script type="module" src="./chart.ts"></script>
+  </body>
+</html>

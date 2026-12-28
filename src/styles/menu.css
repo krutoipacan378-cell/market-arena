@@ -1,0 +1,282 @@
+/* Стартовый экран: колонка входов слева, справа живой рынок, внизу его цена и пульс. */
+.menu {
+  position: fixed;
+  inset: 0;
+  pointer-events: none !important;
+}
+.menu__col {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  width: min(480px, 44vw);
+  padding: 28px clamp(24px, 3.4vw, 52px);
+  overflow-y: auto;
+  background: var(--plate);
+  border-right: 1px solid var(--line);
+  pointer-events: auto;
+}
+.menu__col > * {
+  flex: none;
+  animation: from-left 420ms var(--ease) backwards;
+}
+.menu__col > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.menu__col > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.menu__col > :nth-child(4) {
+  animation-delay: 120ms;
+}
+.menu__col > :nth-child(n + 5) {
+  animation-delay: 160ms;
+}
+.menu h1 {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.menu__lead {
+  max-width: 42ch;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.menu__play {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 18px 20px;
+  text-align: left;
+}
+.menu__play b {
+  font-size: 22px;
+  line-height: 1;
+}
+.menu__play span {
+  font-size: 15px;
+  font-weight: 400;
+}
+.menu__past {
+  color: var(--text-2);
+}
+.menu__modes {
+  display: grid;
+  margin-top: 14px;
+}
+.menu__modes h2 {
+  padding-bottom: 6px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.menu__mode:first-of-type {
+  border-top: 1px solid var(--line);
+}
+.menu__mode {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 16px;
+  align-items: center;
+  gap: 0 12px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: left;
+}
+.menu__mode b {
+  font-size: 15px;
+}
+.menu__mode span {
+  grid-row: 2;
+  color: var(--text-2);
+}
+.menu__mode .icon {
+  grid-area: 1 / 2 / 3 / 3;
+  color: var(--text-3);
+  transition: transform var(--quick);
+}
+@media (hover: hover) {
+  .menu__mode:hover {
+    background: var(--plate-2);
+  }
+  .menu__mode:hover .icon {
+    color: var(--you);
+    transform: translateX(3px);
+  }
+}
+.menu__foot {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--text-2);
+}
+.menu__teach {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 4px;
+}
+.menu__foot .top__settings {
+  margin-left: auto;
+}
+
+.live {
+  position: absolute;
+  inset: auto 0 0 min(480px, 44vw);
+  display: grid;
+  grid-template: auto 132px / 1fr auto;
+  align-items: end;
+  gap: 6px 24px;
+  padding-left: 28px;
+}
+.live__quote {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  justify-content: start;
+  column-gap: 16px;
+}
+.live__name {
+  grid-column: 1 / -1;
+  color: var(--text-2);
+}
+.live__price {
+  font-size: clamp(44px, 5vw, 72px);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+}
+.live__change {
+  min-width: 9ch;
+  font-size: 20px;
+}
+.live__facts {
+  display: flex;
+  gap: 28px;
+  padding: 0 28px 6px 0;
+}
+.live__facts dt {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.live__facts dd {
+  min-width: 6ch;
+  margin: 0;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.pulse {
+  grid-column: 1 / -1;
+  width: calc(100% + 28px);
+  height: 100%;
+  margin-left: -28px;
+}
+
+@media (max-width: 1180px) {
+  .live__facts > :nth-child(2) {
+    display: none;
+  }
+}
+@media (max-height: 720px) and (min-width: 900px) {
+  .menu__col {
+    gap: 9px;
+    padding-block: 16px;
+  }
+  .menu__mode {
+    padding-block: 7px;
+  }
+  .menu__play {
+    padding: 13px 18px;
+  }
+  .live {
+    grid-template-rows: auto 96px;
+  }
+}
+/* Телефон: рынок сверху, входы снизу. */
+@media (max-width: 899px) {
+  .menu__col {
+    inset: auto 0 0;
+    justify-content: flex-start;
+    gap: 9px;
+    width: auto;
+    max-height: 72dvh;
+    padding: 16px 16px calc(8px + env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .menu__col > * {
+    animation-name: from-below;
+  }
+  .menu h1 {
+    font-size: 26px;
+  }
+  .menu__lead {
+    margin: 0;
+    font-size: 15px;
+  }
+  .menu__play {
+    padding: 13px 16px;
+  }
+  .menu__mode {
+    padding: 7px 4px;
+  }
+  .live {
+    inset: env(safe-area-inset-top) 0 auto 0;
+    grid-template: auto / 1fr auto;
+    padding: 12px 16px 0;
+  }
+  .live__price {
+    font-size: 44px;
+  }
+  .live__change {
+    font-size: 15px;
+  }
+  .live__facts {
+    padding: 0;
+  }
+  .live__facts > :nth-child(1) {
+    display: none;
+  }
+  .pulse {
+    display: none;
+  }
+}
+/* Телефон лёжа: входы во всю высоту слева. */
+@media (max-width: 899px) and (orientation: landscape) {
+  .menu__col {
+    inset: 0 auto 0 0;
+    width: 56vw;
+    max-height: none;
+    border-right: 1px solid var(--line);
+  }
+  .live {
+    left: 56vw;
+    grid-template: auto auto / 1fr;
+  }
+}
+
+/* В светлой теме рынок остаётся тёмным окном, поэтому цене под ним нужна своя бумага. */
+[data-theme='paper'] .live {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  background: var(--plate);
+}
+@media (max-width: 899px) {
+  [data-theme='paper'] .live {
+    padding-bottom: 8px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

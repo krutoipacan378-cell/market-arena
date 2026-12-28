@@ -1,0 +1,370 @@
+/* Строка новостей под шапкой */
+.wire {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  text-align: left;
+}
+.wire__time {
+  flex: none;
+  min-width: 4.5ch;
+  color: var(--text-3);
+}
+.wire__tag {
+  flex: none;
+  min-width: 12px;
+}
+.wire[data-tone='up'] .wire__tag {
+  color: var(--up);
+}
+.wire[data-tone='down'] .wire__tag {
+  color: var(--down);
+}
+.wire__view {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  container-type: inline-size;
+  height: 100%;
+}
+.wire__run {
+  display: block;
+  overflow: hidden;
+  line-height: 25px;
+  text-overflow: ellipsis;
+}
+.wire[data-urgent] {
+  --urgent: var(--down);
+  background: color-mix(in srgb, var(--urgent) 16%, var(--plate));
+  color: var(--text);
+  font-weight: 600;
+}
+.wire[data-urgent][data-tone='up'] {
+  --urgent: var(--up);
+}
+.wire[data-urgent][data-tone='flat'] {
+  --urgent: var(--tense);
+}
+.wire[data-urgent] .wire__time {
+  color: var(--text-2);
+}
+.wire[data-urgent] .wire__tag {
+  padding: 0 7px;
+  background: var(--urgent);
+  color: var(--on-tone);
+  line-height: 18px;
+}
+.wire[data-urgent] .wire__run {
+  display: inline-block;
+  overflow: visible;
+  animation: run 14s linear infinite;
+}
+@keyframes run {
+  from {
+    transform: translateX(100cqw);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+.calm .wire[data-urgent] .wire__run {
+  display: block;
+  overflow: hidden;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wire[data-urgent] .wire__run {
+    display: block;
+    overflow: hidden;
+    animation: none !important;
+  }
+}
+@media (hover: hover) {
+  .wire:not([data-urgent], :disabled):hover {
+    background: var(--plate-2);
+    color: var(--text);
+  }
+}
+.wire:disabled {
+  cursor: default;
+}
+.wire:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Одна мягкая вспышка по краям экрана на срочную новость */
+.app > .flash {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  opacity: 0;
+  box-shadow: inset 0 0 110px color-mix(in srgb, var(--tense) 55%, transparent);
+  pointer-events: none;
+}
+.app > .flash[data-tone='down'] {
+  box-shadow: inset 0 0 110px color-mix(in srgb, var(--down) 55%, transparent);
+}
+.app > .flash[data-tone='up'] {
+  box-shadow: inset 0 0 110px color-mix(in srgb, var(--up) 55%, transparent);
+}
+
+/* Карточки в углу сцены */
+.toasts {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+  width: min(300px, calc(50% - 10px));
+  pointer-events: none;
+}
+.toast {
+  position: relative;
+  border-radius: var(--r);
+  background: var(--veil);
+  color: var(--text);
+  box-shadow:
+    inset 3px 0 0 var(--line-2),
+    0 0 0 1px var(--line-2);
+  animation: toast-in 220ms var(--ease);
+  pointer-events: auto;
+}
+.toast[data-tone='up'] {
+  box-shadow:
+    inset 3px 0 0 var(--up),
+    0 0 0 1px var(--line-2);
+}
+.toast[data-tone='down'] {
+  box-shadow:
+    inset 3px 0 0 var(--down),
+    0 0 0 1px var(--line-2);
+}
+@keyframes toast-in {
+  from {
+    transform: translateX(-16px);
+    opacity: 0;
+  }
+}
+.toast__open {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 34px 9px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.toast__open b {
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+.toast__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.toast__meta i {
+  font-style: normal;
+}
+.toast[data-tone='up'] .toast__meta i {
+  color: var(--up);
+}
+.toast[data-tone='down'] .toast__meta i {
+  color: var(--down);
+}
+.toast__src {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast__x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text-3);
+}
+@media (hover: hover) {
+  .toast__x:hover,
+  .toast__open:hover b {
+    color: var(--you);
+  }
+}
+/* В лаборатории слева её меню, сверху формула с числами: карточки уходят вправо и ниже. */
+.app[data-view='lab'] .toasts {
+  top: 92px;
+  right: 10px;
+  left: auto;
+}
+@media (max-width: 1023px) {
+  .toasts {
+    top: 6px;
+    left: 6px;
+    gap: 4px;
+    width: calc(100% - 58px);
+    max-width: 340px;
+  }
+  .toast__open {
+    gap: 0;
+    padding: 4px 42px 5px 12px;
+  }
+  .toast__open b {
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .toast__x {
+    width: 42px;
+    height: 100%;
+  }
+}
+/* Сцены нет: карточка лежит у нижнего края графика, над шкалой времени. */
+@media (max-width: 1023px) and (max-height: 700px) {
+  .toasts {
+    top: auto;
+    bottom: 26px;
+  }
+}
+
+/* Окно «Лента новостей» */
+.sheet--feed {
+  width: min(760px, calc(100vw - 24px));
+  height: min(820px, calc(100dvh - 32px));
+}
+.sheet--feed .sheet__body {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+}
+.feed__tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  padding-bottom: 8px;
+  background: var(--plate);
+}
+.feed__tools input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.feed__tools input::placeholder {
+  color: var(--text-3);
+}
+.feed__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.feed__row .seg button {
+  min-height: 30px;
+}
+.feed__list li {
+  border-top: 1px solid var(--line);
+}
+.feed__item {
+  display: grid;
+  grid-template: auto auto / 5ch 14px minmax(0, 1fr) 8ch;
+  align-items: baseline;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 9px 6px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.feed__time {
+  color: var(--text-3);
+}
+.feed__dir {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.feed__item[data-tone='up'] .feed__dir {
+  color: var(--up);
+}
+.feed__item[data-tone='down'] .feed__dir {
+  color: var(--down);
+}
+.feed__head {
+  color: var(--text);
+  font-weight: 500;
+  text-wrap: pretty;
+}
+.feed__item[data-weight='3'] .feed__head {
+  font-weight: 700;
+}
+.feed__item[data-fate='denial'] .feed__head {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+.feed__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  grid-column: 3;
+  gap: 2px 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.feed__move {
+  grid-area: 1 / 4 / 2 / 5;
+  text-align: right;
+}
+.feed__item--on {
+  background: var(--you-wash);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+@media (hover: hover) {
+  .feed__item:hover {
+    background: var(--plate-2);
+  }
+}
+@media (max-width: 720px) {
+  .sheet--feed {
+    width: 100vw;
+    height: 92dvh;
+  }
+  .feed__tools .chips {
+    flex-wrap: nowrap;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .feed__item {
+    grid-template-columns: 4.5ch 12px minmax(0, 1fr) 7.5ch;
+    gap: 2px 7px;
+    padding-inline: 2px;
+  }
+  .feed__row .seg button {
+    min-height: 40px;
+  }
+}

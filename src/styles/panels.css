@@ -1,0 +1,873 @@
+/* Верхняя строка */
+.top {
+  background: var(--plate);
+  border-bottom: 1px solid color-mix(in srgb, var(--mood) 70%, var(--line));
+  transition: border-color 1.2s;
+}
+.top__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 50px;
+  padding: 0 12px;
+}
+.top__strip {
+  display: flex;
+  height: 26px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.weather {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+  padding: 0 12px;
+  border-right: 1px solid var(--line);
+  white-space: nowrap;
+}
+.weather i {
+  width: 8px;
+  height: 8px;
+  background: var(--mood);
+  transition: background 1.2s;
+}
+.weather b {
+  color: var(--text);
+}
+.top__short {
+  display: none;
+}
+.top__news {
+  position: relative;
+}
+.top__news + .top__settings {
+  margin-left: -12px;
+}
+.top__count {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--key-hi);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 16px;
+}
+.top__menu,
+.top__settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text-2);
+}
+.top__settings {
+  padding: 0;
+}
+.top__menu:hover,
+.top__settings:hover {
+  color: var(--text);
+  background: var(--plate-2);
+}
+.top__where {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.top__mode {
+  font-size: 16px;
+}
+.top__price {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-inline: auto;
+}
+.top__asset {
+  color: var(--text-2);
+}
+.top__quote {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.top__dir {
+  width: 14px;
+  font-style: normal;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.top__dir[data-tone='up'] {
+  color: var(--up);
+}
+.top__dir[data-tone='down'] {
+  color: var(--down);
+}
+.top__last {
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+.top__asset {
+  white-space: nowrap;
+}
+.top__change {
+  min-width: 128px;
+  white-space: nowrap;
+}
+.top__change small {
+  font-size: inherit;
+}
+.top__clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--text-2);
+}
+.top__time {
+  min-width: 52px;
+  color: var(--text);
+  font-size: 18px;
+  text-align: right;
+  white-space: nowrap;
+}
+.top__time[data-low] {
+  color: var(--you);
+}
+.top .speed button {
+  min-height: 32px;
+}
+
+.plate-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 var(--pad);
+}
+.plate-head h2 {
+  margin-right: auto;
+}
+
+/* График: сам он в chart.css, здесь только заголовок общего вида. */
+.cue__who {
+  font-weight: 350;
+}
+.chart .plate-head {
+  height: 100%;
+}
+
+/* Стакан: середина на месте, лишние дальние уровни уходят под края. */
+.book {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 6px;
+  overflow: hidden;
+}
+.book__cols,
+.book__mid,
+.book__note {
+  flex: none;
+}
+.book__asks,
+.book__bids {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.book__asks {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.panel[data-sized] .book__asks,
+.panel[data-sized] .book__bids {
+  flex-basis: 0;
+}
+.book h3 {
+  display: none;
+}
+.book__cols,
+.lvl {
+  display: grid;
+  grid-template-columns: 3.5ch 1fr 1fr;
+  gap: 8px;
+  padding: 0 var(--pad);
+}
+.book__cols {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+.book__cols span:nth-child(n + 2),
+.lvl__qty,
+.lvl__price {
+  text-align: right;
+}
+.lvl {
+  position: relative;
+  height: 20px;
+  line-height: 20px;
+}
+.lvl__bar {
+  position: absolute;
+  inset: 1px 0 1px 0;
+  transform: scaleX(0);
+  transform-origin: right;
+  opacity: 0.2;
+}
+.book__asks .lvl__bar {
+  background: var(--down);
+}
+.book__bids .lvl__bar {
+  background: var(--up);
+}
+.lvl span {
+  position: relative;
+}
+.lvl__qty {
+  color: var(--text-2);
+}
+.app:not([data-mode='player'], [data-mode='replay']) .book__cols span:first-child {
+  visibility: hidden;
+}
+.lvl__mine {
+  color: var(--you);
+  font-weight: 600;
+}
+.lvl[data-mine] {
+  box-shadow: inset 3px 0 0 var(--you);
+  background: var(--you-wash);
+}
+.book__asks ul {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.book__mid {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 3px 0;
+  padding: 3px var(--pad);
+  border-block: 1px solid var(--line);
+  color: var(--text-2);
+}
+.book__mid b {
+  margin-left: auto;
+  color: var(--text);
+}
+.book__note {
+  padding: 8px var(--pad);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.book--model .lvl[data-empty] {
+  display: none;
+}
+@media (min-width: 1024px) {
+  /* Уровень, которому не хватило высоты, уходит в невидимый второй столбец целиком, а не режется пополам. */
+  .book__asks ul,
+  .book__bids ul {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    height: 100%;
+  }
+  .book__bids ul {
+    flex-direction: column;
+  }
+  .lvl {
+    flex: none;
+    width: 100%;
+  }
+  .panel:not([data-sized]) .lvl:nth-child(n + 10) {
+    display: none;
+  }
+}
+@media (min-width: 1024px) and (max-height: 820px) {
+  .panel:not([data-sized]) .lvl:nth-child(n + 8) {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  .book {
+    grid-template: 28px minmax(0, 1fr) / 1fr 1fr;
+    grid-auto-flow: dense;
+    overflow: hidden;
+    padding: 0;
+  }
+  .book__cols {
+    display: none;
+  }
+  .book__asks {
+    justify-content: flex-start;
+  }
+  .book__mid {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-content: center;
+    margin: 0;
+    border-top: 0;
+  }
+  .book__mid b {
+    margin: 0;
+  }
+  .book__bids,
+  .book__asks {
+    grid-row: 2;
+    overflow: hidden;
+  }
+  .book__bids {
+    grid-column: 1;
+  }
+  .book__asks {
+    grid-column: 2;
+    border-left: 1px solid var(--line);
+  }
+  .book__asks ul {
+    flex-direction: column;
+  }
+  .book h3 {
+    display: block;
+    padding: 4px 10px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .lvl {
+    grid-template-columns: 3ch 1fr 1fr;
+    gap: 4px;
+    padding: 0 10px;
+  }
+  .book__note {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
+/* Лента */
+.tape,
+.leaders {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.deals {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.deal {
+  display: grid;
+  grid-template-columns: 5ch 8ch 7ch minmax(0, 1fr);
+  gap: 8px;
+  height: 21px;
+  padding: 0 var(--pad);
+  line-height: 21px;
+  cursor: pointer;
+}
+.deal--head {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+  cursor: default;
+}
+.deal__time {
+  color: var(--text-3);
+}
+.deal__price,
+.deal__qty {
+  text-align: right;
+}
+.deal--up .deal__price {
+  color: var(--up);
+}
+.deal--down .deal__price {
+  color: var(--down);
+}
+.deal__who {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deal__who .dot {
+  margin-right: 6px;
+}
+.deal--mine {
+  background: var(--you-wash);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+@media (hover: hover) {
+  .deal:not(.deal--head, .deal--mine):hover,
+  .lead:not(:disabled):hover {
+    background: var(--plate-2);
+  }
+}
+
+/* Лидеры */
+.leaders__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 8px;
+  padding: 4px var(--pad) 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.leaders__list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+.lead {
+  display: grid;
+  grid-template-columns: 3ch 8px minmax(0, 1fr) auto 8ch;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 24px;
+  padding: 0 var(--pad);
+  border: 0;
+  background: none;
+  text-align: left;
+  line-height: 24px;
+}
+.lead:focus-visible {
+  outline-offset: -2px;
+}
+.lead__place {
+  color: var(--text-3);
+}
+.lead__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lead__mid {
+  color: var(--text-2);
+}
+.lead__ret {
+  text-align: right;
+}
+.lead--me {
+  color: var(--text);
+  background: var(--you-wash);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+.lead:disabled {
+  cursor: default;
+}
+.leaders__about {
+  flex: none;
+  min-height: 56px;
+  padding: 8px var(--pad);
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 13px;
+}
+@media (max-width: 1023px) {
+  .lead {
+    height: 40px;
+  }
+  .leaders__about {
+    min-height: 0;
+  }
+  .deal {
+    height: 24px;
+    line-height: 24px;
+  }
+}
+
+/* Окно в сцену */
+.stage__foot {
+  position: absolute;
+  z-index: 3;
+  inset: auto 12px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.notice,
+.cue {
+  max-width: 100%;
+  padding: 7px 14px;
+  border-radius: var(--r);
+  background: var(--veil);
+  box-shadow: 0 0 0 1px var(--line-2);
+  text-align: center;
+}
+.notice--award {
+  box-shadow: 0 0 0 1px var(--you);
+}
+.notice--award b {
+  color: var(--you);
+}
+.notice[data-tone='bad'] {
+  box-shadow: 0 0 0 1px var(--down);
+}
+.notice .icon {
+  margin: 0 6px -3px 0;
+  color: var(--down);
+}
+.cue {
+  overflow: hidden;
+  background: var(--you);
+  box-shadow: none;
+  color: var(--on-you);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cue--pop {
+  animation: pop 180ms ease-out;
+}
+@keyframes pop {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+.stage__help {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-2);
+  font-size: 16px;
+  pointer-events: auto;
+}
+.stage__help::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--veil);
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.stage__help:hover {
+  color: var(--text);
+}
+.legend {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+  width: min(280px, calc(100% - 24px));
+  padding: 12px 14px;
+  border-radius: var(--r);
+  background: var(--plate-2);
+  box-shadow: 0 0 0 1px var(--line-2);
+  color: var(--text-2);
+  pointer-events: auto;
+}
+.legend h2 {
+  color: var(--text);
+}
+.ready {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100% - 24px));
+  padding: 18px 20px 20px;
+  border-radius: var(--r);
+  background: var(--veil);
+  box-shadow: 0 0 0 1px var(--line-2);
+  pointer-events: auto;
+}
+.ready h2 {
+  font-size: 20px;
+}
+.ready p {
+  color: var(--text-2);
+}
+.ready .key {
+  margin-top: 6px;
+  min-height: 48px;
+}
+
+/* Карточка бота */
+.card {
+  position: fixed;
+  top: calc(var(--stage-top, 78px) + 12px);
+  right: calc(var(--stage-right, 320px) + 12px);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: 304px;
+  max-height: max(260px, calc(var(--stage-h, 400px) - 24px));
+  border-radius: var(--r);
+  background: var(--plate-2);
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 12px 32px var(--shade);
+}
+.card__head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding: 4px 4px 4px 14px;
+}
+.card__head h2 {
+  flex: 1;
+  font-size: 17px;
+}
+.card__close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text-2);
+}
+.card__close:hover {
+  background: var(--key);
+  color: var(--text);
+}
+.card__body {
+  padding: 0 14px 14px;
+  overflow: hidden auto;
+}
+.card__about,
+.card__hint {
+  color: var(--text-2);
+}
+.card__hint {
+  font-size: 13px;
+}
+.card__state {
+  margin-top: 6px;
+  font-weight: 600;
+}
+.card__state[data-alarm] {
+  color: var(--down);
+}
+.card__sum {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin: 10px 0;
+}
+.card__sum dt {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.card__sum dd,
+.card__params dd,
+.parts dd {
+  margin: 0;
+}
+.card__split {
+  height: 4px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  background: var(--line-2);
+}
+.card__split i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--text);
+}
+.card h3,
+.detail h3 {
+  margin: 14px 0 6px;
+}
+.detail > h3:first-child,
+.detail > :first-child > h3:first-child {
+  margin-top: 0;
+}
+.card__line {
+  display: grid;
+  grid-template-columns: 9.5ch 7ch 1fr auto;
+  gap: 8px;
+  height: 22px;
+  line-height: 22px;
+}
+.card__line span:nth-child(n + 2) {
+  color: var(--text);
+  text-align: right;
+}
+.card__line span:last-child {
+  min-width: 5ch;
+  color: var(--text-3);
+}
+.card__params div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.card__params dt {
+  color: var(--text-2);
+}
+@media (max-width: 1023px) {
+  .card {
+    inset: auto 0 0;
+    width: auto;
+    max-height: 62dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* Две строки: где мы и что открыто; цена, часы, скорость. */
+  .top__row {
+    flex-wrap: wrap;
+    gap: 0 6px;
+    height: auto;
+    padding: calc(4px + env(safe-area-inset-top)) 6px 4px;
+  }
+  .top__row::after {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+  }
+  .top__change small,
+  .app[data-mode='replay'] .top__mode,
+  .top__timelabel {
+    display: none;
+  }
+  .cue__who,
+  .top__menu span {
+    display: none;
+  }
+  .top__menu {
+    padding: 0;
+  }
+  .top__where {
+    display: grid;
+    flex: 1;
+    gap: 0;
+    min-width: 0;
+    line-height: 1.15;
+  }
+  .top__where .badge {
+    height: auto;
+    padding: 0;
+    box-shadow: none;
+    font-size: 12px;
+  }
+  .top__where .badge--real {
+    padding: 0 5px;
+    justify-self: start;
+  }
+  .top__long,
+  .weather__label {
+    display: none;
+  }
+  .top__short {
+    display: inline;
+  }
+  .top__news + .top__settings {
+    margin-left: -6px;
+  }
+  .weather {
+    padding: 0 10px;
+  }
+  .top__price,
+  .top__clock,
+  .speed {
+    order: 2;
+  }
+  .top__price {
+    flex: 1;
+    gap: 8px;
+    margin: 0;
+    padding-left: 4px;
+  }
+  .top .speed button {
+    min-height: 40px;
+  }
+  .top__asset {
+    display: none;
+  }
+  .top__last {
+    font-size: 26px;
+  }
+  .top__change {
+    min-width: 0;
+    font-size: 13px;
+  }
+  .stage__foot {
+    inset: auto 8px 8px;
+  }
+  .ready {
+    position: fixed;
+    top: calc(var(--stage-top, 115px) + 4px);
+    translate: -50% 0;
+    gap: 4px;
+    padding: 9px 12px 11px;
+  }
+  .ready p:last-of-type {
+    display: none;
+  }
+  .legend {
+    position: fixed;
+    top: calc(168px + env(safe-area-inset-top));
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+  .leaders__head {
+    padding: 4px 10px;
+  }
+}
+@media (max-width: 380px) {
+  .top__change {
+    display: none;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1240px) {
+  .top__change small {
+    display: none;
+  }
+  .top__change {
+    min-width: 72px;
+  }
+  .deal {
+    grid-template-columns: 9ch 5ch minmax(0, 1fr);
+  }
+  .deal__time {
+    display: none;
+  }
+}
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 520px) {
+  .ready {
+    padding-block: 12px;
+    left: calc((100vw - 360px) / 2);
+    width: 340px;
+  }
+}
+/* В узкой колонке имя бота важнее его капитала: капитал есть в карточке. */
+@media (min-width: 1024px) and (max-width: 1240px) {
+  .lead {
+    grid-template-columns: 3ch 8px minmax(0, 1fr) 8ch;
+  }
+  .lead__mid {
+    display: none;
+  }
+}

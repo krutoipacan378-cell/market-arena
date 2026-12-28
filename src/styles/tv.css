@@ -1,0 +1,223 @@
+/* Телевизор в углу сцены */
+.tv {
+  position: relative;
+  width: min(304px, 41%);
+  overflow: hidden;
+  border-radius: 4px;
+  background: #0b131c;
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 8px 28px var(--shade);
+  color: #eef3f8;
+  pointer-events: auto;
+}
+.tv[hidden] {
+  display: none;
+}
+.tv__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 2px 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tv__logo {
+  font-weight: 700;
+}
+.tv__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #ffb3ba;
+}
+.tv__live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f04b5c;
+}
+.app[data-paused] .tv__live {
+  visibility: hidden;
+}
+.tv__key {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: #a9b7c6;
+  font-size: 12px;
+}
+.tv__key:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+.tv__voice {
+  margin-left: auto;
+}
+.tv[data-off] .tv__logo {
+  padding-right: 6px;
+}
+.tv__voice[aria-pressed='true'] {
+  background: #c8364a;
+  color: #fff;
+}
+.tv__screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+.tv__pic {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tv__band {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  padding: 4px 10px 5px;
+  border-left: 4px solid #5f7488;
+  background: rgb(8 17 27 / 0.88);
+  line-height: 1.25;
+}
+.tv[data-tone='up'] .tv__band {
+  border-color: #2fbf8a;
+}
+.tv[data-tone='down'] .tv__band {
+  border-color: #f2606a;
+}
+.tv[data-urgent] .tv__band {
+  background: rgb(150 26 44 / 0.94);
+}
+.tv__band b {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv__who {
+  color: #c3cfdb;
+  font-size: 12px;
+}
+.tv__words {
+  min-height: calc(3 * 1.35em + 12px);
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.tv__tape {
+  overflow: hidden;
+  padding: 3px 10px 4px;
+  background: #16273a;
+  color: #cfdae5;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.tv[data-off] {
+  width: auto;
+}
+.tv[data-off] > :not(.tv__top),
+.tv[data-off] :is(.tv__live, .tv__voice) {
+  display: none;
+}
+.tv[data-off] .tv__key .icon {
+  rotate: -90deg;
+}
+.tv[data-weather='storm'] .tv__sky {
+  fill: #48586a;
+}
+.tv[data-weather='euphoria'] .tv__sky {
+  fill: #86b2d8;
+}
+
+.tv__mouth,
+.tv__eyes,
+.tv__head {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.tv__eyes {
+  animation: tv-blink 4.3s infinite;
+}
+.tv__person:nth-of-type(2n) .tv__eyes {
+  animation-delay: -1.7s;
+}
+.tv__person--talks .tv__mouth {
+  animation: tv-talk 0.34s infinite alternate ease-in-out;
+}
+.tv__person--talks .tv__head {
+  animation: tv-nod 1.9s infinite alternate ease-in-out;
+}
+.tv__rain {
+  animation: tv-rain 0.5s infinite linear;
+}
+.tv__flag {
+  transform-box: fill-box;
+  transform-origin: left;
+  animation: tv-flag 1.6s infinite alternate ease-in-out;
+}
+.tv__walk {
+  animation: tv-walk 24s infinite linear;
+}
+@keyframes tv-blink {
+  0%,
+  95%,
+  100% {
+    transform: scaleY(1);
+  }
+  97.5% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes tv-talk {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(0.8, 3.4);
+  }
+}
+@keyframes tv-nod {
+  from {
+    transform: rotate(-1.6deg);
+  }
+  to {
+    transform: rotate(1.6deg) translateY(0.6px);
+  }
+}
+@keyframes tv-rain {
+  to {
+    transform: translate(-4px, 12px);
+  }
+}
+@keyframes tv-flag {
+  to {
+    transform: skewY(6deg) scaleX(0.93);
+  }
+}
+@keyframes tv-walk {
+  from {
+    transform: translateX(80px);
+  }
+  to {
+    transform: translateX(-280px);
+  }
+}
+:root.calm .tv * {
+  animation: none;
+}
+.app[data-paused] .tv * {
+  animation-play-state: paused;
+}
+@media (max-width: 1023px) {
+  .tv {
+    display: none;
+  }
+}

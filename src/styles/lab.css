@@ -1,0 +1,488 @@
+/* 3D-лаборатория: слева выбор модели и пояснение, справа сама модель. */
+.lab {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--ground);
+  color: var(--text);
+  container: lab / size;
+}
+.lab__box {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 264px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+}
+.lab__rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 0 14px 14px;
+  overflow-y: auto;
+}
+.lab__tabs {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 46%;
+  gap: 1px;
+  min-height: 150px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.lab__group {
+  flex: none;
+  padding: 10px 12px 6px 14px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.lab__group:first-child {
+  padding-top: 0;
+}
+.lab__tab {
+  position: relative;
+  flex: none;
+  min-height: 32px;
+  padding: 4px 12px 4px 14px;
+  border: 0;
+  border-radius: 0 var(--r) var(--r) 0;
+  background: none;
+  color: var(--text-2);
+  text-align: left;
+  font-weight: 500;
+  box-shadow: inset 1px 0 0 var(--line-2);
+}
+.lab__tab[aria-selected='true'] {
+  color: var(--text);
+  background: var(--plate-2);
+  box-shadow: inset 3px 0 0 var(--text);
+}
+.lab__about {
+  flex: none;
+  margin-top: 14px;
+  padding-right: 6px;
+  max-width: 44ch;
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.lab__legend:empty {
+  display: none !important;
+}
+.lab__legend {
+  display: grid;
+  flex: none;
+  gap: 7px;
+  margin-top: 16px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.lab__legend li {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 9px;
+  align-items: start;
+}
+.lab__hint {
+  flex: none;
+  margin-top: auto;
+  padding: 18px 6px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.lab__swatch {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 2px;
+}
+.lab__swatch--bid {
+  background: #73ab97;
+}
+.lab__swatch--ask {
+  background: #cc8c6e;
+}
+[data-theme='paper'] .lab__swatch--bid {
+  background: #367563;
+}
+[data-theme='paper'] .lab__swatch--ask {
+  background: #ad5c3b;
+}
+.lab__swatch--ink {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.lab__swatch--line {
+  height: 2px;
+  margin-top: 8px;
+  border-radius: 0;
+  background: var(--text-2);
+}
+.lab__swatch--you {
+  background: var(--you);
+}
+.lab__swatch--dot {
+  width: 10px;
+  height: 10px;
+  margin: 4px 2px 0;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+.lab__swatch--glow {
+  background:
+    linear-gradient(#f3dcb4, #f3dcb4) 3px 2px / 3px 4px no-repeat,
+    linear-gradient(#f3dcb4, #f3dcb4) 8px 2px / 3px 4px no-repeat,
+    linear-gradient(#f3dcb4, #f3dcb4) 3px 8px / 3px 4px no-repeat,
+    #4a4238;
+}
+.lab__swatch--rubble {
+  height: 5px;
+  margin-top: 9px;
+  background: #77716a;
+}
+.lab__swatch--heat {
+  background: linear-gradient(90deg, #2b363c, #8c6654, #f5d1a8);
+}
+[data-theme='paper'] .lab__swatch--heat {
+  background: linear-gradient(90deg, #c3cbc8, #bd8c6b, #73291a);
+}
+
+.lab__stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.lab__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  outline-offset: -3px;
+}
+.lab__canvas:active {
+  cursor: grabbing;
+}
+.lab-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lab-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+  will-change: transform;
+  text-shadow:
+    0 0 3px var(--ground),
+    0 0 3px var(--ground),
+    0 0 6px var(--ground);
+}
+.lab-label--tick {
+  color: var(--text-2);
+}
+.lab-label--axis {
+  color: var(--text);
+  font-weight: 500;
+}
+.lab-label--name {
+  font-weight: 500;
+}
+.lab-label--mark {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lab-label--off {
+  opacity: 0.3;
+}
+.lab-label__leader {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.45;
+  transform-origin: 0 50%;
+}
+
+.lab__top {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  right: 14px;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  pointer-events: none;
+}
+.lab__math[hidden] {
+  display: none;
+}
+.lab__formula {
+  font-family: Cambria, 'STIX Two Text', 'Times New Roman', serif;
+  font-size: 22px;
+  font-style: italic;
+  line-height: 1.25;
+}
+.lab__params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lab .lab__params div {
+  gap: 7px;
+}
+.lab__params:empty {
+  display: none;
+}
+.lab__note {
+  max-width: min(46ch, 100%);
+  padding: 5px 10px;
+  border-radius: var(--r);
+  background: var(--plate-2);
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.lab__blank {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  padding: 24px clamp(20px, 12%, 140px);
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.lab__blank p {
+  max-width: 52ch;
+}
+.lab__blank .lab__blank-title {
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.lab__reset {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--plate-2);
+  color: var(--text-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+@media (hover: hover) {
+  .lab__tab:hover,
+  .lab__reset:hover {
+    color: var(--text);
+  }
+}
+
+.lab__tip,
+.lab__card {
+  position: absolute;
+  border-radius: var(--r);
+  background: var(--plate);
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    0 8px 24px rgb(0 0 0 / 0.28);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lab__tip {
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 280px;
+  padding: 9px 12px 10px;
+  pointer-events: none;
+}
+.lab__card {
+  right: 12px;
+  top: 12px;
+  z-index: 1;
+  width: 288px;
+  padding: 13px 14px 14px;
+  font-size: 14px;
+}
+.lab__title {
+  display: flex;
+  gap: 7px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.lab__card .lab__title {
+  padding-right: 34px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.lab__text {
+  margin-top: 6px;
+  color: var(--text-2);
+}
+.lab__tip dl,
+.lab__card dl {
+  display: grid;
+  gap: 3px;
+  margin-top: 7px;
+}
+.lab__tip dl:empty,
+.lab__card dl:empty {
+  display: none;
+}
+.lab__card dl {
+  gap: 6px;
+  margin-top: 11px;
+}
+.lab dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+}
+.lab dt {
+  color: var(--text-2);
+}
+.lab dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
+.lab__close {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+}
+
+/* Узко: модели листаются строкой сверху, пояснение под ними, легенда скрывается последней. */
+@container lab (max-width: 760px) {
+  .lab__box {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .lab__rail {
+    display: grid;
+    padding: 0 0 8px;
+    overflow: visible;
+  }
+  .lab__group {
+    display: none;
+  }
+  .lab__tabs {
+    flex: none;
+    min-height: 0;
+    flex-direction: row;
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 6px;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .lab__tab {
+    flex: none;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 0;
+    box-shadow: none;
+    white-space: nowrap;
+  }
+  .lab__tab[aria-selected='true'] {
+    background: none;
+    box-shadow: inset 0 -3px 0 var(--text);
+  }
+  .lab__about {
+    margin-top: 10px;
+    padding: 0 14px;
+    max-width: none;
+    font-size: 14px;
+    line-height: 1.42;
+  }
+  .lab__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 16px;
+    margin-top: 8px;
+    padding: 0 14px;
+    font-size: 12.5px;
+  }
+  .lab__legend li {
+    display: flex;
+    gap: 7px;
+  }
+  .lab__hint {
+    display: none;
+  }
+  .lab-label {
+    font-size: 12px;
+    line-height: 15px;
+  }
+  .lab__card {
+    right: 8px;
+    left: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+  }
+  .lab__note {
+    font-size: 12.5px;
+  }
+  .lab__top {
+    top: 6px;
+  }
+  .lab__formula {
+    font-size: 17px;
+  }
+}
+@container lab (max-width: 760px) and (max-height: 460px) {
+  .lab__legend {
+    display: none;
+  }
+}
+
+/* Лаборатории отдано место стакана и половина графика: модели надо разглядывать. */
+@media (min-width: 1024px) {
+  .app[data-view='lab'] {
+    --chart: 190px;
+  }
+  .app[data-view='lab'] .col--right {
+    display: none;
+  }
+  .app[data-view='lab'] .col--mid {
+    grid-column: mid / right;
+  }
+}
