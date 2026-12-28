@@ -319,7 +319,7 @@ describe('слова от руки', () => {
   });
 });
 
-const LEGEND: Legend = { about: 'Старый лис', story: 'Говорит мало.', nerve: 0.5, kin: { nom: 'брат Пётр', acc: 'брата Петра' }, sin: 'он продал чужой завод', weak: 'гордость', headline: 'Чужой завод продан' };
+const LEGEND: Legend = { about: 'Старый лис', mood: 'не выспался', story: 'Говорит мало.', nerve: 0.5, kin: { nom: 'брат Пётр', acc: 'брата Петра' }, sin: 'он продал чужой завод', weak: 'гордость', headline: 'Чужой завод продан' };
 
 describe('Исполнитель', () => {
   const one = (g: ReturnType<typeof god>, id: string) => g.look().contacts.find((c) => c.id === id)!;

@@ -93,14 +93,26 @@ async function http(c: AiConfig, path: string, body: object | null, signal: Abor
   return data;
 }
 
+/** Модели, которые не понимают просьбу думать поменьше. */
+const deaf = new Set<string>();
+
 async function viaOpenAi(c: AiConfig, q: Query, signal: AbortSignal): Promise<string> {
   const messages = [
     { role: 'system', content: `${q.system}\n\nОтветь одним объектом JSON без пояснений, по этой схеме:\n${JSON.stringify(q.schema)}` },
     { role: 'user', content: q.user },
   ];
   let data: unknown;
+  const body = { model: c.model, messages, response_format: { type: 'json_object' } };
+  // Gemini по умолчанию долго размышляет перед каждой репликой, а персонажу это ни к чему.
+  const brief = (c.provider === 'gemini' || c.provider === 'openai') && !deaf.has(c.model);
   try {
-    data = await http(c, '/chat/completions', { model: c.model, messages, response_format: { type: 'json_object' } }, signal, q.timeout);
+    data = await (brief
+      ? http(c, '/chat/completions', { ...body, reasoning_effort: 'low' }, signal, q.timeout).catch((e: unknown) => {
+          if (statusOf(e) !== 400) throw e;
+          deaf.add(c.model);
+          return http(c, '/chat/completions', body, signal, q.timeout);
+        })
+      : http(c, '/chat/completions', body, signal, q.timeout));
   } catch (e) {
     // Не все модели знают про response_format; без него работает разбор текста.
     if (!(e instanceof AiError) || (e as { status?: number }).status !== 400) throw e;
@@ -116,7 +128,7 @@ async function viaOpenAi(c: AiConfig, q: Query, signal: AbortSignal): Promise<st
   return typeof text === 'string' ? text : '';
 }
 
-const statusOf = (e: unknown): number => (e as { status?: number } | null)?.status ?? 0;
+export const statusOf = (e: unknown): number => (e as { status?: number } | null)?.status ?? 0;
 const crowded = (e: unknown): boolean => statusOf(e) === 429 || statusOf(e) >= 500;
 const nap = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -153,6 +165,31 @@ export async function talk(c: AiConfig, q: Query, signal: AbortSignal): Promise<
     ai.swap(model);
   }
   return c.provider === 'claude' ? viaClaude(c, q, signal) : patient(c, q, signal);
+}
+
+/** Спросить, а если ответа долго нет, спросить ещё и соседнюю модель. Берём того, кто успел первым. */
+export async function race(c: AiConfig, q: Query, wait: number, signal: AbortSignal): Promise<string> {
+  const stop = new AbortController();
+  const both = AbortSignal.any([signal, stop.signal]);
+  const main = talk(c, q, both);
+  if (c.provider === 'claude') return main;
+  const second = nap(wait).then(async () => {
+    if (both.aborted) throw new AiError('Уже не нужно.');
+    const ids = await models(c, both);
+    // Облегчённые модели пишут короткую карточку в разы быстрее.
+    const near = spare(c.provider, ids.filter((x) => /lite|mini|nano/i.test(x)), c.model)[0] ?? spare(c.provider, ids, c.model)[0];
+    if (!near) throw new AiError('Соседней модели нет.');
+    return viaOpenAi({ ...c, model: near }, q, both);
+  });
+  try {
+    // Отказ выбранной модели виден сразу: её соседей talk уже спросил. Сбой запасной никого не касается.
+    return await new Promise<string>((ok, no) => {
+      main.then(ok, no);
+      second.then(ok, () => undefined);
+    });
+  } finally {
+    stop.abort();
+  }
 }
 
 /** Что ответит и сделает собеседник. */

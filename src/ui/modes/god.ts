@@ -223,7 +223,8 @@ export class GodMode implements ModeView {
 
   onFrame(f: FrameMsg): void {
     this.mail.frame(f);
-    this.newsroom.frame(f);
+    // Сначала люди: лимит запросов у ключа общий.
+    if (this.mail.settled) this.newsroom.frame(f);
     if (f.mail) this.note(f.mail);
     if (f.corp) this.corp();
   }

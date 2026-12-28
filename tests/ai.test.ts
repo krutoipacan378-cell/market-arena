@@ -12,7 +12,7 @@ import { Market } from '../src/ui/market';
 import type { FromWorker } from '../src/worker/protocol';
 import { LiveSession } from '../src/worker/sessions';
 
-const LEGEND = { about: 'Старый лис', story: 'Говорит мало', nerve: 0.5, kin: { nom: 'брат Пётр', acc: 'брата Петра' }, sin: 'он продал чужой завод', weak: 'гордость', headline: 'Чужой завод продан' };
+const LEGEND = { about: 'Старый лис', mood: 'не выспался', story: 'Говорит мало', nerve: 0.5, kin: { nom: 'брат Пётр', acc: 'брата Петра' }, sin: 'он продал чужой завод', weak: 'гордость', headline: 'Чужой завод продан' };
 
 describe('ИИ в переписке', () => {
   it('каждый собеседник знает, кто он и что может', () => {
@@ -99,10 +99,10 @@ describe('перегруженный сервер', () => {
 
 describe('люди рынка', () => {
   it('берёт только придуманных целиком', () => {
-    const { kin, ...rest } = LEGEND;
-    const p = { ...rest, kinNom: kin.nom, kinAcc: kin.acc };
-    const got = read(['lange', 'sun', 'ross'], `Вот: ${JSON.stringify({ lange: p, sun: { ...p, sin: '' }, vesper: p })}`);
-    expect(got).toEqual({ lange: LEGEND });
+    const { kin, about, mood, nerve, sin, headline } = LEGEND;
+    const p = { about, mood, nerve, sin, headline, bio: 'Вырос в порту', habits: 'говорит мало', fears: 'бедности', press: 'долгами', kinNom: kin.nom, kinAcc: kin.acc };
+    const got = read(['lange', 'sun', 'ross', 'toros'], `Вот: ${JSON.stringify({ lange: p, sun: { ...p, sin: '' }, ross: { ...p, press: '' }, vesper: p })}`);
+    expect(got).toEqual({ lange: { ...LEGEND, story: 'Вырос в порту. Повадки: говорит мало', weak: 'бедности. Чем пугать: долгами' } });
     expect(read(['lange'], 'сломано')).toEqual({});
     expect((crewSchema(['lange', 'sun']) as { required: string[] }).required).toEqual(['lange', 'sun']);
   });
@@ -164,5 +164,26 @@ describe('ИИ ведёт новости и эфир', () => {
     expect(show[0]?.talk.map((p) => p.who)).toEqual(['anchor', 'quant']);
     expect(show[0]?.talk[0]?.shot).toBe('wide');
     expect(readShow('нет', facts(m)!)).toEqual([]);
+  });
+});
+
+describe('скорость', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('думать просит поменьше, а медленную модель обгоняет лёгкой', async () => {
+    const asked: { model: string; reasoning_effort?: string }[] = [];
+    vi.stubGlobal('fetch', (url: string, o: { body?: string; signal: AbortSignal }) => {
+      const reply = (x: unknown) => new Response(JSON.stringify(x), { status: 200 });
+      if (url.endsWith('/models')) return Promise.resolve(reply({ data: [{ id: 'models/gemini-3.5-flash' }, { id: 'models/gemini-3.5-flash-lite' }] }));
+      const b = JSON.parse(o.body as string) as (typeof asked)[number];
+      asked.push(b);
+      if (b.model.endsWith('lite')) return Promise.resolve(reply({ choices: [{ message: { content: 'быстро' } }] }));
+      return new Promise((_, no) => o.signal.addEventListener('abort', () => no(new Error('stop'))));
+    });
+    const { race } = await import('../src/ui/ai/client');
+    const q = { system: 's', user: 'u', schema: {}, max: 10, timeout: 5000 };
+    expect(await race({ provider: 'gemini', url: 'http://x.test', key: 'k', model: 'models/gemini-3.5-flash' }, q, 20, new AbortController().signal)).toBe('быстро');
+    expect(asked.map((x) => x.model)).toEqual(['models/gemini-3.5-flash', 'models/gemini-3.5-flash-lite']);
+    expect(asked[0]?.reasoning_effort).toBe('low');
   });
 });

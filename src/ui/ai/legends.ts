@@ -1,21 +1,21 @@
 import { CONTACTS, contact, type ContactId } from '../../sim/corp/cast';
 import { clean, type Legend, type Legends } from '../../sim/corp/dark';
-import { AiError, talk } from './client';
+import { AiError, race, statusOf } from './client';
 import { ai } from './config';
 
-/** Людей придумывают тремя запросами: так первые киты готовы раньше, а сбой одного не губит остальных. */
-const CREWS: readonly (readonly ContactId[])[] = [
-  CONTACTS.filter((c) => c.role === 'whale' || c.role === 'maker' || c.role === 'fixer').map((c) => c.id),
-  CONTACTS.filter((c) => c.role === 'fund').map((c) => c.id),
-  CONTACTS.filter((c) => c.role === 'client').map((c) => c.id),
-];
+const of = (...roles: string[]): ContactId[] => CONTACTS.filter((c) => roles.includes(c.role)).map((c) => c.id);
+/** Людей придумывают маленькими группами одновременно: ждать приходится столько, сколько пишется одна. */
+const CREWS: readonly (readonly ContactId[])[] = [of('whale'), of('maker', 'fixer'), of('fund'), of('client').slice(0, 3), of('client').slice(3)];
+/** Через сколько подключать вторую модель и сколько ждать всего. */
+const HEDGE_MS = 9000;
+const LIMIT_MS = 45_000;
 
 /** Зёрна случайности: без них модель каждый раз сочиняет одно и то же. */
 const TEMPERS = ['ледяной и вежливый', 'вспыльчивый', 'язвительный', 'болтливый', 'немногословный', 'сентиментальный', 'педант', 'игрок по натуре', 'параноик', 'барственный', 'весёлый циник', 'усталый от всего', 'набожный', 'хвастливый', 'робкий, но мстительный', 'грубый и прямой', 'философ', 'нервный'];
 const SINS = ['подделка документов', 'предательство партнёра', 'тайный долг', 'чужое имя', 'украденная идея', 'взятка', 'спрятанный убыток', 'авария, которую замяли', 'двойная жизнь', 'азартные игры', 'донос на друга', 'поддельная благотворительность', 'сделка с врагом', 'обман родных', 'инсайд', 'подставной наследник', 'проданные клиенты', 'купленный суд'];
 const deal = <T>(all: readonly T[], n: number): T[] => all.map((v) => ({ v, k: Math.random() })).sort((a, b) => a.k - b.k).slice(0, n).map((x) => x.v);
 
-const FIELDS = ['about', 'story', 'nerve', 'kinNom', 'kinAcc', 'sin', 'weak', 'headline'] as const;
+const FIELDS = ['about', 'bio', 'habits', 'mood', 'fears', 'press', 'nerve', 'kinNom', 'kinAcc', 'sin', 'headline'] as const;
 const person = {
   type: 'object',
   properties: Object.fromEntries(FIELDS.map((f) => [f, { type: f === 'nerve' ? 'number' : 'string' }])),
@@ -33,15 +33,17 @@ const SYSTEM = `Ты сценарист жёсткой криминальной 
 
 Придумай каждому человеку из списка историю. Имя, фирму и ремесло не меняй. Всё выдумано: никаких настоящих людей, компаний и адресов.
 
-Поля, все по-русски:
-- about: одна строка до 90 знаков, кто это и чем опасен. Без имени.
-- story: 3–5 предложений. Прошлое, чего хочет, кого из списка любит или ненавидит, как себя ведёт под угрозой. Обязательно манера речи: словечки, длина фраз, ругается ли.
-- nerve: твёрдость от 0 до 1. Разная у разных людей.
-- kinNom: близкий взрослый человек, кто он и имя, в именительном падеже: «брат Рихард».
-- kinAcc: то же в винительном: «брата Рихарда».
-- sin: тайна, которой он боится. Одно предложение с маленькой буквы, без точки, конкретное, со своими деталями.
-- weak: слабое место, коротко, с маленькой буквы.
-- headline: газетный заголовок об этой тайне, до 90 знаков, с названием фирмы или именем.
+Пиши телеграфно: важна скорость. Поля, все по-русски, без точки в конце:
+- about: кто это и чем опасен, до 70 знаков, без имени.
+- bio: прошлое и чего хочет, одно предложение до 120 знаков.
+- habits: повадки и манера речи, до 100 знаков.
+- mood: в каком состоянии сейчас, до 60 знаков, например «не спал двое суток, злой».
+- fears: чего боится, до 70 знаков, с маленькой буквы.
+- press: как его запугать, что действует, а что нет, до 90 знаков, с маленькой буквы.
+- nerve: твёрдость от 0 до 1, у всех разная.
+- kinNom: близкий взрослый человек, кто он и имя: «брат Рихард». kinAcc: то же в винительном: «брата Рихарда».
+- sin: конкретная тайна, до 120 знаков, с маленькой буквы.
+- headline: газетный заголовок о ней, до 80 знаков, с именем или фирмой.
 
 Тайны только деловые и житейские: деньги, ложь, предательство, самозванство. Без сексуального насилия и без детей. Избегай штампов, удивляй деталями.`;
 
@@ -56,6 +58,8 @@ const ask = (ids: readonly ContactId[]): string => {
     .join('\n');
 };
 
+const end = (v: unknown): string => `${String(v).trim().replace(/[.;,]+$/, '')}.`;
+
 /** Разобрать ответ. Возвращает только тех, кто придуман целиком. */
 export function read(ids: readonly ContactId[], raw: string): Partial<Record<ContactId, Legend>> {
   const a = raw.indexOf('{');
@@ -69,7 +73,7 @@ export function read(ids: readonly ContactId[], raw: string): Partial<Record<Con
   const out: Partial<Record<ContactId, Legend>> = {};
   for (const id of ids) {
     const p = all[id];
-    const x = p && clean({ ...p, kin: { nom: p.kinNom, acc: p.kinAcc } });
+    const x = p && clean({ ...p, story: p.bio && p.habits ? `${end(p.bio)} Повадки: ${end(p.habits)}` : '', weak: p.fears && p.press ? `${end(p.fears)} Чем пугать: ${end(p.press)}` : '', kin: { nom: p.kinNom, acc: p.kinAcc } });
     if (x) out[id] = x;
   }
   return out;
@@ -92,10 +96,29 @@ export class Cast {
     return x;
   }
 
-  /** Придумать всех, о ком ещё ничего не известно. */
+  /** Сколько человек уже готово и почему остальных ещё нет. */
+  get ready(): number {
+    return Object.keys(this.people).length;
+  }
+  fault = '';
+
+  /** Придумать всех сразу. Сбой группы не повод ждать, пока босс кому-то напишет: пробуем снова сами. */
   start(): void {
-    // Ошибку покажет разговор: он спросит историю ещё раз.
-    for (const crew of CREWS) void this.invent(crew).catch(() => undefined);
+    for (const crew of CREWS) void this.insist(crew);
+  }
+
+  private async insist(crew: readonly ContactId[]): Promise<void> {
+    for (let i = 0; i < 5; i++) {
+      let error: unknown = null;
+      await this.invent(crew).catch((e: unknown) => (error = e));
+      if (this.stop.signal.aborted || crew.every((id) => this.people[id])) return;
+      this.fault = error instanceof AiError ? error.message : 'ИИ ответил невпопад.';
+      this.onReady({});
+      // С негодным ключом или пустым счётом повторять бесполезно.
+      if ([401, 402, 403, 404].includes(statusOf(error))) return;
+      await new Promise((done) => setTimeout(done, 3000 * (i + 1)));
+      if (this.stop.signal.aborted) return;
+    }
   }
 
   private invent(crew: readonly ContactId[]): Promise<void> {
@@ -107,16 +130,15 @@ export class Cast {
   }
 
   private async write(crew: readonly ContactId[]): Promise<void> {
-    for (let i = 0; i < 2; i++) {
-      const ids = crew.filter((id) => !this.people[id]);
-      const c = ai.config;
-      if (ids.length === 0 || !c) return;
-      const raw = await talk(c, { system: SYSTEM, user: ask(ids), schema: crewSchema(ids), max: 16_000, timeout: 120_000 }, this.stop.signal);
-      const got = read(ids, raw);
-      if (this.stop.signal.aborted) return;
-      Object.assign(this.people, got);
-      if (Object.keys(got).length > 0) this.onReady(got);
-    }
+    const ids = crew.filter((id) => !this.people[id]);
+    const c = ai.config;
+    if (ids.length === 0 || !c) return;
+    const raw = await race(c, { system: SYSTEM, user: ask(ids), schema: crewSchema(ids), max: 8000, timeout: LIMIT_MS }, HEDGE_MS, this.stop.signal);
+    if (this.stop.signal.aborted) return;
+    const got = read(ids, raw);
+    Object.assign(this.people, got);
+    if (this.ready === CONTACTS.length) this.fault = '';
+    if (Object.keys(got).length > 0) this.onReady(got);
   }
 
   close(): void {

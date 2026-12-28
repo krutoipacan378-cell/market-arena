@@ -16,13 +16,16 @@ export const SMEAR_MS = 120_000;
 export interface Legend {
   /** Одна строка для списка: кто это. */
   readonly about: string;
-  /** Характер, прошлое и манера речи: по ним ИИ его играет. */
+  /** В каком он состоянии, когда ты садишься в кресло. */
+  readonly mood: string;
+  /** Немного прошлого, повадки и манера речи: по ним ИИ его играет. */
   readonly story: string;
   /** Твёрдость, 0…1: чем больше, тем труднее напугать. */
   readonly nerve: number;
   /** Взрослый близкий человек: кто он, кого взяли. */
   readonly kin: { readonly nom: string; readonly acc: string };
   readonly sin: string;
+  /** Чего боится и чем его пугать. */
   readonly weak: string;
   /** Заголовок, если слить тайну в СМИ. */
   readonly headline: string;
@@ -38,12 +41,13 @@ export function clean(raw: unknown): Legend | null {
   const o = (raw ?? {}) as Partial<Record<keyof Legend, unknown>> & { kin?: { nom?: unknown; acc?: unknown } };
   const x = {
     about: line(o.about, 110),
-    story: line(o.story, 900),
+    mood: line(o.mood, 90),
+    story: line(o.story, 500),
     nerve: Math.min(1, Math.max(0, Number.isFinite(Number(o.nerve)) ? Number(o.nerve) : 0.5)),
     kin: { nom: line(o.kin?.nom, 60), acc: line(o.kin?.acc, 60) },
     sin: line(o.sin, 220),
-    weak: line(o.weak, 140),
+    weak: line(o.weak, 240),
     headline: line(o.headline, 110),
   };
-  return x.about && x.story && x.kin.nom && x.kin.acc && x.sin && x.weak && x.headline ? x : null;
+  return x.about && x.mood && x.story && x.kin.nom && x.kin.acc && x.sin && x.weak && x.headline ? x : null;
 }

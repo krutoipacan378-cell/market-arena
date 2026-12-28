@@ -184,7 +184,7 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
         if (who) {
           legends++;
           const ids = ['quant-book', 'quant-flow', 'quant-revert', 'quant-trend', 'quant-mix', 'lange', 'sun', 'ross', 'toros', 'lattice', 'aurora', 'orion', 'northbridge', 'blackmoor', 'larsen', 'vesper', 'shade'];
-          return reply(JSON.stringify(Object.fromEntries(ids.map((id) => [id, { about: `Проверочный человек ${id}`, story: 'Говорит коротко', nerve: 0.4, kinNom: 'брат Тест', kinAcc: 'брата Теста', sin: `тайна номер ${id}`, weak: 'гордость', headline: `Раскрыта тайна ${id}` }]))));
+          return reply(JSON.stringify(Object.fromEntries(ids.map((id) => [id, { about: `Проверочный человек ${id}`, bio: 'Вырос в порту', habits: 'говорит коротко', mood: `Проверочный человек ${id}`, fears: 'бедности', press: 'долгами', nerve: 0.4, kinNom: 'брат Тест', kinAcc: 'брата Теста', sin: `тайна номер ${id}`, headline: `Раскрыта тайна ${id}` }]))));
         }
         const all = JSON.stringify(body);
         if (all.includes('Ты редакция новостей')) {
@@ -242,7 +242,7 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
       const threat = asked.find((x) => x.body.messages[0].content.includes('найдут в реке'));
       say(/test-key/.test(`${threat?.h['x-api-key']} ${threat?.h.authorization}`), 'ИИ не получил ключ или слова игрока');
       say(threat?.body.system.includes('Виктор Ланге') && threat.body.system.includes('тайна номер lange'), 'ИИ не знает, кого играет');
-      say(legends === 3, `запросов на истории ${legends}, а не 3`);
+      say(legends === 5, `запросов на истории ${legends}, а не 5`);
       await g.shot('ai-whale');
       await g.click('mail-more');
       await g.shot('ai-orders');

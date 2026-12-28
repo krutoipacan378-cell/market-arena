@@ -80,3 +80,8 @@
 - [x] Эфир: `src/ui/ai/director.ts`, показ в `src/ui/tv/tv.ts`
 - [x] Исполнитель: поручения `errand` в `src/sim/corp/corp.ts`, голос `src/ui/voice.ts`
 - [ ] С настоящим ключом не проверено: его вводит владелец
+
+## Выложено на GitHub (28.12.2026)
+
+- Код: https://github.com/krutoipacan378-cell/market-arena, игра: https://krutoipacan378-cell.github.io/market-arena/
+- Локальная ветка `public` уходит в `main` на GitHub, `gh-pages` это содержимое `dist`. Локальную `main` не отправлять: в её коммитах личная почта. Новая версия: `git commit-tree` от дерева `main` с почтой noreply и родителем `public`.

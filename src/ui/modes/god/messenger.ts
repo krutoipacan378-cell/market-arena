@@ -164,7 +164,7 @@ export class Messenger {
   /** ИИ включили или выключили. */
   private tune(): void {
     const c = ai.config;
-    txt(this.mind, c ? `Отвечает ${c.model.split('/').at(-1)}` : 'Без ИИ люди молчат');
+    this.minds();
     txt(this.mindKey.firstElementChild as HTMLElement, c ? 'Настроить' : 'Подключить ИИ');
     this.mindKey.className = `key key--${c ? 'plain' : 'primary'}`;
     this.input.placeholder = 'Напиши что угодно';
@@ -178,15 +178,32 @@ export class Messenger {
   /** Придумать людей для этого рынка. Уже придуманные остаются собой. */
   private invent(): void {
     this.cast ??= new Cast((people) => {
-      this.send({ type: 'legends', people });
+      if (Object.keys(people).length > 0) this.send({ type: 'legends', people });
+      this.minds();
       for (const [id, x] of Object.entries(people)) {
         const l = this.lines.get(id as ContactId);
-        if (l && !this.market.mail.some((m) => m.with === id && (!m.fact || m.cue))) txt(l.last, x.about);
+        if (l && !this.market.mail.some((m) => m.with === id && (!m.fact || m.cue))) txt(l.last, x.mood.replace(/^./, (a) => a.toUpperCase()));
       }
       if (this.open) this.meet(this.open);
       this.update();
     });
     this.cast.start();
+    this.castAt = performance.now();
+    this.minds();
+  }
+  private castAt = -Infinity;
+
+  /** Люди готовы, можно занимать ИИ остальным. Дольше полминуты никого не ждём. */
+  get settled(): boolean {
+    return !this.cast || this.cast.ready === CONTACTS.length || performance.now() - this.castAt > 30_000;
+  }
+
+  private minds(): void {
+    const c = ai.config;
+    const n = this.cast?.ready ?? 0;
+    const wait = this.cast !== null && n < CONTACTS.length;
+    txt(this.mind, !c ? 'Без ИИ люди молчат' : wait ? `Люди приходят: ${n} из ${CONTACTS.length}${this.cast?.fault ? '. Есть заминка' : ''}` : `Отвечает ${c.model.split('/').at(-1)}`);
+    this.mind.title = wait ? (this.cast?.fault ?? '') : '';
   }
 
   private readonly intro = h('li', { class: 'msg', 'data-from': 'system' }, h('p', null, ' '));
