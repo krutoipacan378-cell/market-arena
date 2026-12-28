@@ -18,6 +18,9 @@ import { Tides } from './tides';
 /** Шаг рынка, мс рыночного времени. */
 export const TICK_MS = 100;
 
+/** Столько секунд без сделок ещё обычная пауза. */
+const QUIET_S = 5;
+
 export interface SimConfig {
   readonly seed: number | string;
   readonly population: readonly BotSpec[];
@@ -77,6 +80,8 @@ export class Simulation {
   private nextNews: number;
   private nextNewsId = 1;
   private ticks = 0;
+  /** Сколько секунд подряд нет ни одной сделки. */
+  private silence = 0;
   private readonly barListeners: ((b: Bar) => void)[] = [];
   readonly totals: { cash: number; shares: number };
 
@@ -169,8 +174,7 @@ export class Simulation {
       this.quant?.second(this.market);
       this.league?.second();
       this.tides?.second();
-      const ref = this.market.ema(20);
-      this.exchange.setBand(ref * (1 - this.bandWidth), ref * (1 + this.bandWidth));
+      this.corridor(bar);
     }
     if (this.now >= this.nextNews) {
       this.nextNews = this.now + 15_000 + this.newsRng.exp(this.config.newsEveryMs);
@@ -181,6 +185,28 @@ export class Simulation {
     if (this.exchange.halted) return;
     this.gate.deliver();
     this.desk.run();
+  }
+
+  /**
+   * Коридор стоит вокруг средней цены сделок. Но если весь стакан ушёл за его край, сделок нет, средняя
+   * не меняется, и рынок замер бы навсегда. Поэтому в тишине коридор сам идёт к заявкам и понемногу
+   * расширяется. Цену он не назначает: она изменится только с первой сделкой.
+   */
+  private corridor(bar: Bar): void {
+    const { exchange, bandWidth } = this;
+    if (bar.volume > 0) this.silence = 0;
+    else if (!exchange.halted) this.silence++;
+    let ref = this.market.ema(20);
+    let width = bandWidth;
+    if (this.silence > QUIET_S) {
+      const t = this.silence - QUIET_S;
+      const { bestBid: bid, bestAsk: ask } = exchange;
+      const near = bid !== null && bid > ref ? bid : ask !== null && ask < ref ? ask : ref;
+      const reach = 0.02 * t;
+      ref *= 1 + Math.min(reach, Math.max(-reach, near / ref - 1));
+      width = Math.min(0.5, bandWidth + 0.01 * Math.max(0, t - QUIET_S));
+    }
+    exchange.setBand(ref * (1 - width), ref * (1 + width));
   }
 
   publish(draft: Draft, about?: number): NewsItem {

@@ -164,3 +164,26 @@ describe('стратегии', () => {
     }
   });
 });
+
+describe('долгая игра', () => {
+  it('рынок не замирает, когда весь стакан ушёл за край коридора', () => {
+    const sim = new Simulation({ ...DEFAULTS, seed: 1, newsEveryMs: 0, population: [] });
+    for (const id of [1, 2]) sim.join(id, 1e9, 10_000);
+    const x = sim.exchange;
+    x.limit(1, 'sell', 10_000, 10);
+    x.market(2, 'buy', 9);
+    for (let i = 0; i < 20; i++) sim.step();
+    x.limit(1, 'buy', 12_000, 5000);
+    x.limit(1, 'sell', 12_010, 5000);
+    // Сразу так далеко сделка пройти не может: на то и коридор.
+    expect(x.market(2, 'sell', 1).filled).toBe(0);
+    let silent = 0;
+    while (silent < 60 && x.market(2, 'sell', 1).filled === 0) {
+      for (let i = 0; i < 10; i++) sim.step();
+      silent++;
+    }
+    expect(x.lastPrice).toBe(12_000);
+    expect(silent).toBeLessThan(20);
+    sim.audit();
+  });
+});

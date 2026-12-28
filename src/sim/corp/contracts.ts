@@ -28,7 +28,7 @@ export interface ContractState {
   readonly level: number | null;
 }
 
-interface Terms {
+export interface Terms {
   readonly kind: ContractKind;
   readonly client: ClientId;
   /** raise/sink: ход цены; calm: полуширина коридора; volume: во сколько раз больше обычного. */
@@ -36,6 +36,8 @@ interface Terms {
   readonly seconds: number;
   readonly fund?: FundId;
   readonly reward: number;
+  /** Услугу предложил сам босс. */
+  readonly own?: boolean;
 }
 
 /** Сколько секунд подряд цена должна продержаться за отметкой. */
@@ -127,7 +129,7 @@ export class Contract {
     return 1 + QUANT_FUNDS.filter((id) => id !== this.terms.fund && made(id) > mine).length;
   }
 
-  private get title(): string {
+  get title(): string {
     const { kind, size, seconds, fund } = this.terms;
     const t = `за ${seconds} с`;
     const firm = fund ? contact(fund).firm : '';
@@ -141,6 +143,7 @@ export class Contract {
   private get why(): string {
     const { kind, fund } = this.terms;
     const firm = fund ? contact(fund).firm : '';
+    if (this.terms.own) return 'Эту услугу предложил ты сам.';
     if (kind === 'raise') return 'Совет директоров продаёт пакет акций и хочет показать красивую цену.';
     if (kind === 'sink') return this.terms.client === 'orion' ? 'Концерну нужен скандал вокруг конкурента.' : 'Семья собирает пакет и не хочет платить дорого.';
     if (kind === 'calm') return 'Банк продал опционы. Любое резкое движение ему дорого стоит.';
@@ -177,6 +180,32 @@ export class Contract {
   }
 }
 
+/** Что босс может предложить сам: пределы хода, доля, и срока, секунды. */
+export type OfferKind = 'raise' | 'sink' | 'calm' | 'volume';
+export const OFFER_LIMITS: Readonly<Record<OfferKind, readonly [number, number]>> = { raise: [0.005, 0.3], sink: [0.005, 0.3], calm: [0.001, 0.05], volume: [1.2, 6] };
+export const OFFER_SECONDS: readonly [number, number] = [30, 300];
+export interface Offer {
+  readonly kind: OfferKind;
+  readonly size: number;
+  readonly seconds: number;
+  /** Сколько босс просит, центы. */
+  readonly reward: number;
+}
+
+const BASE: Readonly<Record<ContractKind, number>> = { raise: 45_000, sink: 45_000, calm: 40_000, volume: 35_000, lift: 60_000, ruin: 60_000 };
+/** Сколько платят за работу такой трудности, центы. */
+const worth = (kind: ContractKind, hard: number, rep: number): number => Math.round((BASE[kind] * (0.6 + hard * 0.35) * (0.6 + rep / 100)) / 1000) * 100_000;
+
+/**
+ * Во что рынок оценит услугу. calm: цена за секунду обычно ходит на столько, доля.
+ * hard около единицы значит, что цена и сама столько проходит за этот срок.
+ */
+export function appraise(o: Omit<Offer, 'reward'>, calm: number, rep: number): { readonly hard: number; readonly pay: number } {
+  const natural = Math.max(1e-6, calm * Math.sqrt(o.seconds));
+  const hard = o.kind === 'volume' ? o.size : o.kind === 'calm' ? (1.4 * natural) / o.size : o.size / natural;
+  return { hard, pay: worth(o.kind, Math.min(6, hard), rep) };
+}
+
 /** Заказ под нынешний рынок: цель всегда дальше, чем цена обычно уходит сама. */
 export function draw(id: number, m: MarketView, rng: Rng, rep: number, busy: ReadonlySet<ContractKind>): Contract {
   const free = (Object.keys(KINDS) as ContractKind[]).filter((k) => !busy.has(k));
@@ -185,8 +214,7 @@ export function draw(id: number, m: MarketView, rng: Rng, rep: number, busy: Rea
   const natural = m.vol(300) * Math.sqrt(seconds);
   const hard = rng.range(1.2, 2.2);
   const size = kind === 'volume' ? hard : kind === 'calm' ? Math.max(0.002, natural * 0.8) : Math.max(0.008, natural * hard);
-  const base = { raise: 45_000, sink: 45_000, calm: 40_000, volume: 35_000, lift: 60_000, ruin: 60_000 }[kind];
-  const reward = Math.round((base * (0.6 + hard * 0.35) * (0.6 + rep / 100)) / 1000) * 100_000;
+  const reward = worth(kind, hard, rep);
   return new Contract(
     id,
     { kind, client: kind === 'sink' && rng.chance(0.5) ? 'orion' : KINDS[kind], size: Math.round(size * 1e4) / 1e4, seconds, reward, ...(kind === 'lift' || kind === 'ruin' ? { fund: rng.pick(QUANT_FUNDS) } : {}) },

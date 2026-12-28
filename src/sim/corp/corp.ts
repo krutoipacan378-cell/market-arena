@@ -8,7 +8,7 @@ import type { BotSlot } from '../bot-desk';
 import { type EventId, EVENTS, eventSpec } from '../events/catalog';
 import type { Simulation } from '../simulation';
 import { CONTACTS, contact, type ContactId, CORP_NAME, isContact, type MakerContact, type Role, type WhaleContact } from './cast';
-import { type Contract, type ContractState, draw } from './contracts';
+import { appraise, Contract, type ContractState, draw, KINDS, type Offer, OFFER_LIMITS, OFFER_SECONDS } from './contracts';
 import type { League, LeagueNews, LeagueState } from './league';
 import { isTopic, type Topic, TOPICS } from './words';
 import { BLACKMAIL_MS, clean, DARK_FEE, DARK_OPS, type DarkOp, HOLD_MS, type Legend, type Legends, SMEAR_MS, type Target } from './dark';
@@ -33,6 +33,8 @@ export type CorpCommand =
   /** Ответ, который за собеседника придумал ИИ. */
   | ReplyCommand
   | { readonly type: 'accept' | 'decline'; readonly id: number }
+  /** Предложить свою услугу за свою цену. Заказчик согласится, поторгуется или откажет. */
+  | ({ readonly type: 'offer' } & Offer)
   /** Своя сделка корпорации на бирже, центы. */
   | { readonly type: 'trade'; readonly side: Side; readonly money: number }
   | { readonly type: 'flat' }
@@ -137,6 +139,10 @@ export interface CorpState {
   /** Сколько стоит исполнить угрозу, центы. */
   readonly hit: number;
   readonly contracts: readonly ContractState[];
+  /** Своё предложение, над которым думает заказчик. */
+  readonly pitch: { readonly client: ContactId; readonly title: string } | null;
+  /** На сколько цена обычно ходит за секунду, доля: от этого зависит, сколько стоит услуга. */
+  readonly swing: number;
   readonly done: number;
   readonly failed: number;
   readonly contacts: readonly ContactState[];
@@ -158,6 +164,8 @@ const LEAK_MS = 35_000;
 const PULL_MS = 40_000;
 const TIGHT_MS = 60_000;
 const MAX_ACTIVE = 3;
+/** Столько заказчик думает над предложением босса. */
+const PITCH_MS = 3000;
 /** Доля прибыли по наводке, которую приносит благодарный собеседник. */
 const KICKBACK = 0.2;
 const PULL_FEE = 1_500_000;
@@ -205,6 +213,7 @@ export class Corp {
   private readonly toldAt = new Map<ContactId, number>();
   private readonly wallets = new Map<ContactId, number>();
   private contracts: Contract[] = [];
+  private pitch: { readonly at: number; readonly deal: Contract; readonly budget: number } | null = null;
   private nextContract = 1;
   private nextOffer: number;
   private heat = 0;
@@ -383,8 +392,57 @@ export class Corp {
     this.planned = this.planned.filter((x) => x.at > now);
     this.settle();
     this.relax();
+    this.answer();
     this.orders();
     for (const n of this.league.drain()) this.gossip(n);
+  }
+
+  private offer(o: Offer): string | null {
+    const fits = (v: unknown, [lo, hi]: readonly [number, number]): boolean => typeof v === 'number' && v >= lo * 0.999 && v <= hi * 1.001;
+    if (!Object.hasOwn(OFFER_LIMITS, o.kind) || !fits(o.size, OFFER_LIMITS[o.kind]) || !fits(o.seconds, OFFER_SECONDS)) return 'Таких условий никто не примет: проверь размер и срок.';
+    if (!Number.isFinite(o.reward) || o.reward < 1) return 'Назови свою цену.';
+    if (this.pitch) return 'Заказчик ещё думает над прошлым предложением.';
+    if (this.contracts.some((c) => c.terms.kind === o.kind)) return 'Такой заказ уже есть в списке. Сначала разберись с ним.';
+    if (this.contracts.filter((c) => c.active).length >= MAX_ACTIVE) return `Больше ${MAX_ACTIVE} заказов сразу не вытянуть.`;
+    const { market, now } = this.sim;
+    const client = o.kind === 'sink' && this.rng.chance(0.5) ? 'orion' : KINDS[o.kind];
+    const { hard, pay } = appraise(o, market.vol(300), this.rep);
+    // За то, что случится и само, никто не платит.
+    const budget = hard < 0.8 ? 0 : Math.min(pay * this.rng.range(0.9, 1.35), freeCash(this.sim.exchange.account(this.wallet(client))));
+    const seconds = Math.round(o.seconds);
+    const deal = new Contract(this.nextContract++, { kind: o.kind, client, size: Math.round(o.size * 1e4) / 1e4, seconds, reward: Math.floor(o.reward), own: true }, now);
+    this.pitch = { at: now + PITCH_MS, deal, budget };
+    this.suspect(2);
+    this.fact(client, `Ты предложил: ${deal.title.replace(/^./, (x) => x.toLowerCase())}. Твоя цена ${usd(deal.reward)}.`);
+    return null;
+  }
+
+  /** Заказчик решил, что делать с предложением босса. */
+  private answer(): void {
+    const p = this.pitch;
+    const { now, market } = this.sim;
+    if (!p || now < p.at) return;
+    this.pitch = null;
+    const { terms, title } = p.deal;
+    const { firm } = contact(terms.client);
+    const no = (text: string): void => {
+      this.stir(terms.client, text, 'bad');
+      this.post('desk', `${firm}: ${text.replace(/^./, (x) => x.toLowerCase())}`, 'bad');
+    };
+    // Больше этого не дадут; ровные суммы проще обсуждать.
+    const most = Math.floor(p.budget / 100_000) * 100_000;
+    if (most < 1) return no('Отказ: цена и сама столько ходит, платить не за что.');
+    if (terms.reward <= p.budget) {
+      this.contracts.push(p.deal);
+      p.deal.accept(market, this.league);
+      this.stir(terms.client, `Сделка: ${title}. Гонорар ${usd(terms.reward)}, время пошло.`, 'good');
+      this.post('desk', `${firm} берёт твою услугу за ${usd(terms.reward)}. Время пошло.`, 'good');
+      return;
+    }
+    if (terms.reward > p.budget * 2.5) return no(`Отказ: ${usd(terms.reward)} за такую работу слишком дорого.`);
+    this.contracts.push(new Contract(p.deal.id, { ...terms, reward: most }, now));
+    this.stir(terms.client, `Встречная цена: ${usd(most)} вместо ${usd(terms.reward)}. ${title}.`);
+    this.post('desk', `${firm} торгуется и даёт ${usd(most)}. Ответ ждут в заказах.`);
   }
 
   private orders(): void {
@@ -399,12 +457,14 @@ export class Corp {
       }
       const who = c.terms.client;
       if (end === 'done') {
-        this.pay(this.wallet(who), this.me, c.reward);
-        this.earned += c.reward;
+        // Щедрый заказчик за долгую игру может и обеднеть: платит, сколько есть.
+        const fee = Math.min(c.reward, freeCash(this.sim.exchange.account(this.wallet(who))));
+        this.pay(this.wallet(who), this.me, fee);
+        this.earned += fee;
         this.done++;
         this.rep = clamp(this.rep + 7, 0, 100);
-        this.stir(who, `Заказ выполнен. Гонорар ${usd(c.reward)} пришёл на счёт корпорации.`, 'good');
-        this.post('desk', `${contact(who).firm}: заказ выполнен, ${usd(c.reward)} на счету.`, 'good');
+        this.stir(who, `Заказ выполнен. Гонорар ${usd(fee)} пришёл на счёт корпорации.`, 'good');
+        this.post('desk', `${contact(who).firm}: заказ выполнен, ${usd(fee)} на счету.`, 'good');
       } else {
         const fine = Math.min(c.forfeit, freeCash(this.account));
         if (fine > 0) this.pay(this.me, this.wallet(who), fine);
@@ -419,7 +479,8 @@ export class Corp {
     if (now < this.nextOffer) return;
     this.nextOffer = now + this.rng.range(25_000, 50_000);
     if (keep.filter((c) => !c.active).length >= 2) return;
-    const c = draw(this.nextContract++, market, this.rng, this.rep, new Set(keep.map((x) => x.terms.kind)));
+    const c = draw(this.nextContract++, market, this.rng, this.rep, new Set([...keep, ...(this.pitch ? [this.pitch.deal] : [])].map((x) => x.terms.kind)));
+    if (freeCash(this.sim.exchange.account(this.wallet(c.terms.client))) < c.reward) return;
     this.contracts.push(c);
     const s = c.state(market, this.league);
     this.stir(s.client, `Новый заказ: ${s.title}. Гонорар ${usd(s.reward)}.`);
@@ -517,6 +578,8 @@ export class Corp {
           if (x && !this.legends.has(id)) this.legends.set(id, x);
         }
         return null;
+      case 'offer':
+        return this.offer(c);
       case 'accept':
         return this.accept(c.id);
       case 'decline': {
@@ -1056,6 +1119,8 @@ export class Corp {
       lobby: this.lobbyPrice,
       hit: HIT_FEE,
       contracts: this.contracts.map((c) => c.state(market, this.league)),
+      pitch: this.pitch ? { client: this.pitch.deal.terms.client, title: this.pitch.deal.title } : null,
+      swing: market.vol(300),
       done: this.done,
       failed: this.failed,
       contacts: CONTACTS.map(({ id, role }) => ({

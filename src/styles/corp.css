@@ -385,6 +385,43 @@
 }
 
 /* Заказы */
+.pitch {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px 12px;
+  border-radius: var(--r);
+  background: var(--plate-2);
+}
+.pitch h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.pitch__form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.pitch__form > * {
+  min-width: 0;
+}
+.pitch__price {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.pitch__price .input {
+  width: 100%;
+  min-width: 0;
+}
+.pitch__form .key {
+  grid-column: 1 / -1;
+}
 .ords {
   display: grid;
   gap: 8px;

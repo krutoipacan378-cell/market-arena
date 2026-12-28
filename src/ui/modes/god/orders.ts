@@ -1,4 +1,6 @@
+import { units, usd } from '../../../core/money';
 import { contact } from '../../../sim/corp/cast';
+import { appraise, type OfferKind } from '../../../sim/corp/contracts';
 import type { CorpCommand, CorpState } from '../../../worker/protocol';
 import { attr, bar, h, key, txt } from '../../dom';
 import { clock } from '../../format';
@@ -77,18 +79,77 @@ export class OrderList {
   }
 }
 
+const SERVICES: readonly { readonly kind: OfferKind; readonly name: string; readonly sizes: readonly number[]; readonly start: number }[] = [
+  { kind: 'raise', name: 'Поднять цену', sizes: [0.01, 0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.3], start: 0.05 },
+  { kind: 'sink', name: 'Опустить цену', sizes: [0.01, 0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.3], start: 0.05 },
+  { kind: 'calm', name: 'Удержать цену', sizes: [0.002, 0.003, 0.005, 0.01, 0.02, 0.03], start: 0.01 },
+  { kind: 'volume', name: 'Разогнать оборот', sizes: [1.5, 2, 3, 4, 6], start: 2 },
+];
+const SPANS = [30, 60, 90, 120, 180, 300];
+
+/** Своё предложение: что сделать с ценой, за какой срок и за сколько. */
+class Pitch {
+  readonly el: HTMLElement;
+  private readonly kind = h('select', { class: 'select', 'aria-label': 'Что сделать', 'data-testid': 'offer-kind' }, ...SERVICES.map((s) => h('option', { value: s.kind }, s.name)));
+  private readonly size = h('select', { class: 'select', 'aria-label': 'На сколько', 'data-testid': 'offer-size' });
+  private readonly span = h('select', { class: 'select', 'aria-label': 'За какое время', 'data-testid': 'offer-time' }, ...SPANS.map((s) => h('option', { value: s, selected: s === 90 }, s < 120 ? `за ${s} с` : `за ${s / 60} мин`)));
+  private readonly price = h('input', { class: 'input num', type: 'number', min: 1, max: 5000, step: 1, value: 60, 'aria-label': 'Твоя цена, млн долларов', 'data-testid': 'offer-price' });
+  private readonly hint = h('p', { class: 'card__hint', role: 'status', 'data-testid': 'offer-hint' }, ' ');
+  private readonly go = h('button', { type: 'submit', class: 'key key--primary', 'data-testid': 'offer-send' }, 'Предложить');
+
+  constructor(send: (c: CorpCommand) => void) {
+    const form = h(
+      'form',
+      { class: 'pitch__form' },
+      this.kind,
+      this.size,
+      this.span,
+      h('label', { class: 'pitch__price' }, this.price, h('span', null, 'млн $')),
+      this.go,
+    );
+    this.el = h('section', { class: 'pitch', 'aria-label': 'Своё предложение' }, h('h3', null, 'Предложить свою услугу'), form, this.hint);
+    this.kind.addEventListener('change', () => this.sizes());
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      send({ type: 'offer', ...this.terms, reward: units(Number(this.price.value) * 1e6) });
+    });
+    this.sizes();
+  }
+
+  private get terms(): { kind: OfferKind; size: number; seconds: number } {
+    return { kind: this.kind.value as OfferKind, size: Number(this.size.value), seconds: Number(this.span.value) };
+  }
+
+  private sizes(): void {
+    const s = SERVICES.find((x) => x.kind === this.kind.value) ?? SERVICES[0];
+    if (!s) return;
+    const name = (v: number): string => (s.kind === 'volume' ? `в ${String(v).replace('.', ',')} раза` : `${s.kind === 'calm' ? 'в пределах' : 'на'} ${String(Math.round(v * 1000) / 10).replace('.', ',')} %`);
+    this.size.replaceChildren(...s.sizes.map((v) => h('option', { value: v, selected: v === s.start }, name(v))));
+  }
+
+  update(c: CorpState): void {
+    this.go.disabled = c.pitch !== null;
+    if (c.pitch) return txt(this.hint, `${contact(c.pitch.client).firm} думает над предложением.`);
+    const { hard, pay } = appraise(this.terms, c.swing, c.rep);
+    txt(this.hint, hard < 0.8 ? 'Цена и сама столько ходит. За это не заплатят, проси больше или быстрее.' : `Обычно за такое платят около ${usd(pay)}. Попросишь больше, начнут торговаться. Сорвёшь, вернёшь четверть.`);
+  }
+}
+
 /** Вкладка «Заказы». */
 export class OrdersPanel {
   readonly el: HTMLElement;
   private readonly list: OrderList;
+  private readonly pitch: Pitch;
   private readonly none = h('p', { class: 'card__hint' }, 'Заказчики скоро позвонят. Новый заказ приходит примерно раз в 40 секунд.');
 
   constructor(market: Market, send: (c: CorpCommand) => void, talk: (client: Contract['client']) => void) {
     this.list = new OrderList(market, send, talk);
-    this.el = h('div', { 'data-testid': 'corp-orders' }, h('p', { class: 'card__hint ords__hint' }, 'Компании платят за поведение рынка. Как ты этого добьёшься, твоё дело: события, киты, маркет-мейкеры, наводки фирмам или свои деньги.'), this.list.el, this.none);
+    this.pitch = new Pitch(send);
+    this.el = h('div', { 'data-testid': 'corp-orders' }, h('p', { class: 'card__hint ords__hint' }, 'Компании платят за поведение рынка. Как ты этого добьёшься, твоё дело: события, киты, маркет-мейкеры, наводки фирмам или свои деньги.'), this.pitch.el, this.list.el, this.none);
   }
 
   update(c: CorpState): void {
+    this.pitch.update(c);
     this.list.update(c.contracts);
     this.none.hidden = c.contracts.length > 0;
   }

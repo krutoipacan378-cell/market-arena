@@ -137,6 +137,13 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
       await g.click('order-accept');
       await page.waitForSelector('.ord[data-active]', { visible: true, timeout: 5000 });
       await g.shot('corp-orders');
+      await page.select(T('offer-kind'), 'volume');
+      await page.select(T('offer-size'), '4');
+      say(/около .+\$/.test(await page.$eval(T('offer-hint'), (e) => e.textContent)) || (await new Promise((r) => setTimeout(r, 1200)), /около .+\$/.test(await page.$eval(T('offer-hint'), (e) => e.textContent))), 'нет подсказки, сколько платят');
+      await page.$eval(T('offer-price'), (e) => (e.value = '5'));
+      await g.click('offer-send');
+      await page.waitForFunction(() => [...document.querySelectorAll('.ord[data-active]')].some((e) => /Эту услугу предложил ты сам/.test(e.textContent)), { timeout: 15_000 }).catch(() => say(false, 'своё предложение не стало заказом'));
+      await g.shot('corp-offer');
       await g.click('corp-flat');
       await page.waitForFunction((s) => document.querySelector(s).textContent === '0', { timeout: 20_000 }, T('corp-shares')).catch(() => say(false, '«Продать всё» не продала'));
       await g.click('god-tab-quants');

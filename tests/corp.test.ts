@@ -2,6 +2,7 @@ import type { Errand } from '../src/sim/corp/corp';
 import { describe, expect, it } from 'vitest';
 import { QUANT_FUNDS } from '../src/bots/quant-watch';
 import type { Exchange } from '../src/core/exchange';
+import { appraise } from '../src/sim/corp/contracts';
 import { clean, type Legend } from '../src/sim/corp/dark';
 import type { CorpCommand, CorpState, FrameMsg, FromWorker, MailLine } from '../src/worker/protocol';
 import { LiveSession } from '../src/worker/sessions';
@@ -182,6 +183,48 @@ describe('корпорация «Бога»', () => {
     g.run(2);
     expect(g.look().cash).toBe(g.look().start);
     g.sim.audit();
+  }, 30_000);
+});
+
+describe('своё предложение', () => {
+  const pitch = (seed: string, reward: number, size = 0.05) => {
+    const g = god(seed);
+    g.order({ type: 'offer', kind: 'raise', size, seconds: 90, reward });
+    expect(g.look().pitch?.client).toBe('aurora');
+    g.run(4);
+    return g;
+  };
+  const deal = (g: ReturnType<typeof god>) => g.look().contracts.find((c) => c.why.includes('предложил ты'));
+
+  it('дёшево берут сразу, дороже торгуются, за безумную цену отказывают', () => {
+    const yes = pitch('own1', 1_000_000);
+    expect(deal(yes)).toMatchObject({ active: true, reward: 1_000_000, client: 'aurora' });
+    const { pay } = appraise({ kind: 'raise', size: 0.05, seconds: 90 }, yes.look().swing, 40);
+    const talks = deal(pitch('own1', Math.round(pay * 1.8)));
+    expect(talks?.active).toBe(false);
+    expect(talks?.reward).toBeLessThan(pay * 1.4);
+    expect(deal(pitch('own1', pay * 10))).toBeUndefined();
+    // Ход, который цена делает и сама, не продать ни за сколько.
+    expect(deal(pitch('own1', 1_000_000, 0.005))).toBeUndefined();
+  }, 60_000);
+
+  it('за выполненную услугу платят, деньги не берутся из воздуха', () => {
+    const g = pitch('own2', 3_000_000);
+    const { cash } = g.look();
+    g.order({ type: 'offer', kind: 'raise', size: 0.05, seconds: 90, reward: 1 });
+    expect(g.out.at(-1)).toMatchObject({ type: 'notice', tone: 'bad' });
+    for (const w of ['lange', 'sun', 'ross'] as const) g.s.handle({ type: 'event', event: { type: w === 'sun' ? 'stimulus' : 'greed', power: 1, seconds: 60 } });
+    g.run(95);
+    const c = g.look();
+    expect(c.done + c.failed).toBe(1);
+    expect(c.cash - cash).toBe(c.done ? 3_000_000 : -750_000);
+    g.sim.audit();
+  }, 60_000);
+
+  it('кривые условия не проходят', () => {
+    const g = god('own3');
+    for (const bad of [{ size: 5 }, { size: NaN }, { seconds: 1 }, { reward: 0 }, { reward: NaN }]) g.order({ type: 'offer', kind: 'raise', size: 0.05, seconds: 90, reward: 1e6, ...bad });
+    expect(g.look().pitch).toBeNull();
   }, 30_000);
 });
 
