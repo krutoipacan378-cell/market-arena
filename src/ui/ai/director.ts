@@ -35,7 +35,7 @@ const SYSTEM = `Ты пишешь прямой эфир делового тел�
 - macro: Инга Сотникова, аналитик рынка. Сухая, недоверчивая, любит спорить.
 - quant: Павел Дрозд, следит за квант-фирмами. Болельщик, говорит о них как о скачках.
 
-Напиши два коротких сюжета, в каждом 3–4 реплики. Реплика до 170 знаков, живая разговорная речь: перебивают, спорят, шутят, отвечают друг другу. Без штампов вроде «рынок лихорадит» и без «мы следим за развитием событий».
+Напиши четыре коротких сюжета, в каждом 4–5 реплик. Реплика до 170 знаков, живая разговорная речь: перебивают, спорят, шутят, отвечают друг другу. Без штампов вроде «рынок лихорадит» и без «мы следим за развитием событий».
 title: заголовок внизу экрана, до 60 знаков.
 
 Строго про числа: эфир выходит чуть позже, поэтому цифр сам не пиши. Вместо них ставь метки, в них подставят то, что верно в момент реплики:
@@ -54,7 +54,7 @@ export function readShow(raw: string, facts: Facts): Story[] {
     return [];
   }
   const good = (s: unknown, max: number): s is string => typeof s === 'string' && s.trim().length > 3 && s.length <= max && !NUMBER.test(s) && live(s, facts) !== null;
-  return (Array.isArray(o.stories) ? o.stories : []).slice(0, 3).flatMap((x: Record<string, unknown> | null, i) => {
+  return (Array.isArray(o.stories) ? o.stories : []).slice(0, 5).flatMap((x: Record<string, unknown> | null, i) => {
     const talk = (Array.isArray(x?.talk) ? x.talk : [])
       .slice(0, 6)
       .flatMap((p: Record<string, unknown> | null): Phrase[] => {
@@ -86,7 +86,7 @@ export async function direct(c: AiConfig, m: Market, facts: Facts, fresh: readon
     'УЖЕ ПРОЗВУЧАЛО, НЕ ПОВТОРЯЙ',
     ...(said.length > 0 ? said : ['Эфир только начинается.']),
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '');
-  const show = readShow(await talk(c, { system: SYSTEM, user: user.join('\n'), schema: SCHEMA, max: 6000, timeout: 60_000 }, signal), facts);
+  const show = readShow(await talk(c, { system: SYSTEM, user: user.join('\n'), schema: SCHEMA, max: 8000, timeout: 60_000, light: true, idle: true }, signal), facts);
   if (show.length === 0) throw new AiError('ИИ прислал негодный сценарий.');
   return show;
 }

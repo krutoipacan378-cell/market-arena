@@ -2,6 +2,7 @@ import type { ContactId } from '../../sim/corp/cast';
 import type { ReplyCommand } from '../../worker/protocol';
 import { ai, type AiConfig } from './config';
 import { best, spare, talks } from './pick';
+import { answered, bench, busy, exhausted, resting, useless } from './quota';
 import { type Legend } from '../../sim/corp/dark';
 import { parse, schema, system } from './prompt';
 
@@ -17,6 +18,10 @@ export interface Query {
   readonly schema: object;
   readonly max: number;
   readonly timeout: number;
+  /** Фоновая работа: лёгкая модель справится, а лимит выбранной нужен для разговоров. */
+  readonly light?: boolean;
+  /** Подождёт: если лимиты на исходе, лучше отказаться, чем отнять запрос у разговора. */
+  readonly idle?: boolean;
 }
 
 function explain(status: number, detail: string): AiError {
@@ -28,11 +33,11 @@ function explain(status: number, detail: string): AiError {
         : status === 404
           ? 'Такой модели или адреса нет.'
           : status === 429
-            ? 'Слишком много запросов или кончился лимит. Подожди и напиши ещё раз.'
+            ? 'Кончился лимит ключа.'
             : status >= 500
               ? 'Сервер ИИ перегружен. Попробуй ещё раз.'
               : `Сервер ИИ отказал, код ${status}.`;
-  return new AiError(detail && status !== 401 ? `${say} ${detail.slice(0, 160)}` : say);
+  return new AiError(detail && status !== 401 && status !== 429 ? `${say} ${detail.slice(0, 160)}` : say);
 }
 
 /** Библиотека Claude грузится только тем, кто выбрал Claude. */
@@ -89,7 +94,7 @@ async function http(c: AiConfig, path: string, body: object | null, signal: Abor
     throw new AiError(e instanceof DOMException && e.name === 'TimeoutError' ? 'ИИ слишком долго молчит.' : 'Нет связи с сервером ИИ. Проверь адрес и интернет.');
   }
   const data: unknown = await r.json().catch(() => null);
-  if (!r.ok) throw Object.assign(explain(r.status, inner(data)), { status: r.status });
+  if (!r.ok) throw Object.assign(explain(r.status, inner(data)), { status: r.status, detail: JSON.stringify(data ?? '') });
   return data;
 }
 
@@ -129,28 +134,70 @@ async function viaOpenAi(c: AiConfig, q: Query, signal: AbortSignal): Promise<st
 }
 
 export const statusOf = (e: unknown): number => (e as { status?: number } | null)?.status ?? 0;
-const crowded = (e: unknown): boolean => statusOf(e) === 429 || statusOf(e) >= 500;
-const nap = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+const nap = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((done) => {
+    const t = setTimeout(done, ms);
+    signal?.addEventListener('abort', () => (clearTimeout(t), done()), { once: true });
+  });
 
-/** Перегруженную модель спрашивает дважды, потом идёт к соседним: наплыв бывает у одной, а не у всех. */
-async function patient(c: AiConfig, q: Query, signal: AbortSignal): Promise<string> {
-  let error: unknown;
-  for (let i = 0; i < 2; i++) {
-    if (i > 0) await nap(900);
-    try {
-      return await viaOpenAi(c, q, signal);
-    } catch (e) {
-      if (!crowded(e) || signal.aborted) throw e;
-      error = e;
-    }
+/** Список моделей ключа нужен часто, а меняется редко. */
+const known = new Map<string, Promise<string[]>>();
+function roster(c: AiConfig): Promise<string[]> {
+  const k = `${c.url} ${c.key}`;
+  let list = known.get(k);
+  if (!list) {
+    list = models(c, new AbortController().signal);
+    known.set(k, list);
+    list.catch(() => known.delete(k));
   }
-  const others = await models(c, signal).then((ids) => spare(c.provider, ids, c.model), () => []);
-  for (const model of others) {
-    try {
-      return await viaOpenAi({ ...c, model }, q, signal);
-    } catch (e) {
-      if (signal.aborted) throw e;
+  return list;
+}
+
+/** Сколько ждать минутный лимит, прежде чем признаться в этом боссу. */
+const PATIENCE_MS = 40_000;
+let tightAt = -Infinity;
+
+const later = (ms: number): string => {
+  const s = Math.ceil(ms / 1000);
+  return s < 90 ? `${s} с` : s < 5400 ? `${Math.ceil(s / 60)} мин` : `${Math.ceil(s / 3600)} ч`;
+};
+
+/** Идёт по моделям, пока одна не ответит. Отказавшую по лимиту не трогает, пока та отдыхает. skip: сколько первых пропустить. */
+async function patient(c: AiConfig, q: Query, signal: AbortSignal, skip = 0): Promise<string> {
+  if (q.idle && Date.now() - tightAt < 60_000) throw new AiError('Бережём лимит ключа для разговоров.');
+  const ids = await roster(c).catch(() => [] as string[]);
+  const line = (c.provider === 'gemini' ? bench(ids, c.model, q.light === true) : [c.model, ...spare(c.provider, ids, c.model)]).slice(skip);
+  let error: unknown = new AiError('Соседней модели нет.');
+  for (let round = 0; round < 2; round++) {
+    for (const model of line) {
+      if (signal.aborted) throw new AiError('Уже не нужно.');
+      if (resting(c, model) > 0) continue;
+      try {
+        const text = await viaOpenAi({ ...c, model }, q, signal);
+        answered(c, model);
+        return text;
+      } catch (e) {
+        const status = statusOf(e);
+        if (signal.aborted || status === 401 || status === 402) throw e;
+        error = e;
+        if (status === 429) {
+          exhausted(c, model, (e as { detail?: string }).detail ?? '');
+          tightAt = Date.now();
+        } else if (status >= 500) busy(c, model);
+        else if (status === 0) throw e;
+        // Выбранную боссом модель не вычёркиваем: дело может быть в одном вопросе.
+        else if (model !== c.model) useless(c, model);
+      }
     }
+    const wait = Math.min(...line.map((m) => resting(c, m)));
+    // Кто-то свободен, но ответить не смог, или сервер просто перегружен: лимит ни при чём.
+    if (!Number.isFinite(wait) || wait <= 0 || (statusOf(error) !== 0 && statusOf(error) !== 429)) throw error;
+    if (round === 0 && !q.idle && skip === 0 && wait <= PATIENCE_MS) {
+      await nap(wait + 200, signal);
+      continue;
+    }
+    const say = wait > 3_600_000 ? 'Дневной лимит ключа кончился на всех моделях. Он обновится сам в течение суток.' : `Лимит ключа кончился на всех моделях. Попробуй через ${later(wait)}.`;
+    throw Object.assign(new AiError(say), { wait });
   }
   throw error;
 }
@@ -159,7 +206,7 @@ async function patient(c: AiConfig, q: Query, signal: AbortSignal): Promise<stri
 export async function talk(c: AiConfig, q: Query, signal: AbortSignal): Promise<string> {
   if (!talks(c.model)) {
     // Раньше игра могла сохранить модель, которая не умеет вести разговор. Меняем на подходящую.
-    const model = best(c.provider, await models(c, signal));
+    const model = best(c.provider, await roster(c));
     if (!model) throw new AiError('У этого ключа нет модели для разговора.');
     c = { ...c, model };
     ai.swap(model);
@@ -173,14 +220,7 @@ export async function race(c: AiConfig, q: Query, wait: number, signal: AbortSig
   const both = AbortSignal.any([signal, stop.signal]);
   const main = talk(c, q, both);
   if (c.provider === 'claude') return main;
-  const second = nap(wait).then(async () => {
-    if (both.aborted) throw new AiError('Уже не нужно.');
-    const ids = await models(c, both);
-    // Облегчённые модели пишут короткую карточку в разы быстрее.
-    const near = spare(c.provider, ids.filter((x) => /lite|mini|nano/i.test(x)), c.model)[0] ?? spare(c.provider, ids, c.model)[0];
-    if (!near) throw new AiError('Соседней модели нет.');
-    return viaOpenAi({ ...c, model: near }, q, both);
-  });
+  const second = nap(wait, both).then(() => (both.aborted ? Promise.reject(new AiError('Уже не нужно.')) : patient(c, q, both, 1)));
   try {
     // Отказ выбранной модели виден сразу: её соседей talk уже спросил. Сбой запасной никого не касается.
     return await new Promise<string>((ok, no) => {

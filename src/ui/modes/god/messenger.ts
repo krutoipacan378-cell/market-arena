@@ -27,7 +27,7 @@ const avatar = (c: Contact): HTMLElement => h('i', { class: 'mail__face', 'aria-
 
 const VOICE = 'market-arena:aide-voice';
 /** Исполнитель пишет сам, если босс столько молчит, но не больше двух раз подряд. */
-const REPORT_MS = 120_000;
+const REPORT_MS = 180_000;
 
 interface Line {
   readonly el: HTMLButtonElement;
@@ -540,8 +540,8 @@ export class Messenger {
         if (m.mine) this.unheard = 0;
         else this.tell(m.text);
       }
-      // На слова и дела босса отзываются сразу, на остальное не чаще раза в 20 секунд.
-      const own = m.cue === 'later' && performance.now() - this.spokeAt > 20_000;
+      // На слова и дела босса отзываются сразу, на остальное не чаще раза в минуту.
+      const own = m.cue === 'later' && performance.now() - this.spokeAt > 60_000;
       if (own) this.spokeAt = performance.now();
       if (m.mine || m.cue === 'now' || own) void this.think(m.with);
       if (m.fact && !m.cue) {

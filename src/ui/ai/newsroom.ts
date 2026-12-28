@@ -11,7 +11,7 @@ const WIRE = 8;
 /** Меньше этого в запасе, пора просить новые. */
 const LOW = 3;
 /** Не чаще: на быстром рынке новости уходят быстро, а лимит ключа один на всех. */
-const REST_MS = 25_000;
+const REST_MS = 60_000;
 
 const line = { type: 'string' };
 const story = {
@@ -111,7 +111,7 @@ export class Newsroom {
     try {
       const past = this.market.news.slice(-15).map((n) => `- ${n.headline}`);
       const user = [...situation(this.market), '', 'УЖЕ ВЫШЛО', ...(past.length > 0 ? past : ['Пока ничего.']), '', 'СТРОКИ ДЛЯ lines', ...missing.map((i) => `${i}: ${LINES[i]}`)].join('\n');
-      const press = readPress(await talk(c, { system: SYSTEM, user, schema: SCHEMA, max: 16_000, timeout: 120_000 }, signal));
+      const press = readPress(await talk(c, { system: SYSTEM, user, schema: SCHEMA, max: 16_000, timeout: 120_000, light: true, idle: true }, signal));
       if (signal.aborted) return;
       if (press) this.send({ type: 'press', on: true, press });
       this.misses = press ? 0 : this.misses + 1;

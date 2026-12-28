@@ -242,7 +242,7 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
       const threat = asked.find((x) => x.body.messages[0].content.includes('найдут в реке'));
       say(/test-key/.test(`${threat?.h['x-api-key']} ${threat?.h.authorization}`), 'ИИ не получил ключ или слова игрока');
       say(threat?.body.system.includes('Виктор Ланге') && threat.body.system.includes('тайна номер lange'), 'ИИ не знает, кого играет');
-      say(legends === 5, `запросов на истории ${legends}, а не 5`);
+      say(legends === 2, `запросов на истории ${legends}, а не 2`);
       await g.shot('ai-whale');
       await g.click('mail-more');
       await g.shot('ai-orders');

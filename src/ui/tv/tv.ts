@@ -19,8 +19,8 @@ const QUEUE = 3;
 /** Пауза между сюжетами, когда новостей нет. */
 const IDLE_MS = 7000;
 /** Как часто можно просить у ИИ продолжение эфира: обычно и когда случилось важное. */
-const CALM_MS = 20_000;
-const HOT_MS = 9000;
+const CALM_MS = 60_000;
+const HOT_MS = 15_000;
 const MEMORY = 10;
 /** Наезды камеры: какая часть студии видна. */
 const FRAMING: Readonly<Record<Shot, string>> = { wide: '0 0 320 180', anchor: '6 42 176 99', panel: '158 52 160 90', field: '0 0 320 180' };

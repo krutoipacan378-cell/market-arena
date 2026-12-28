@@ -4,10 +4,10 @@ import { AiError, race, statusOf } from './client';
 import { ai } from './config';
 
 const of = (...roles: string[]): ContactId[] => CONTACTS.filter((c) => roles.includes(c.role)).map((c) => c.id);
-/** Людей придумывают маленькими группами одновременно: ждать приходится столько, сколько пишется одна. */
-const CREWS: readonly (readonly ContactId[])[] = [of('whale'), of('maker', 'fixer'), of('fund'), of('client').slice(0, 3), of('client').slice(3)];
+/** Два запроса на всех: у бесплатных ключей считают именно запросы, и пять групп съедали минутный лимит. */
+const CREWS: readonly (readonly ContactId[])[] = [[...of('whale', 'maker', 'fixer'), ...of('client').slice(0, 3)], [...of('fund'), ...of('client').slice(3)]];
 /** Через сколько подключать вторую модель и сколько ждать всего. */
-const HEDGE_MS = 9000;
+const HEDGE_MS = 14_000;
 const LIMIT_MS = 45_000;
 
 /** Зёрна случайности: без них модель каждый раз сочиняет одно и то же. */
@@ -34,16 +34,16 @@ const SYSTEM = `Ты сценарист жёсткой криминальной 
 Придумай каждому человеку из списка историю. Имя, фирму и ремесло не меняй. Всё выдумано: никаких настоящих людей, компаний и адресов.
 
 Пиши телеграфно: важна скорость. Поля, все по-русски, без точки в конце:
-- about: кто это и чем опасен, до 70 знаков, без имени.
-- bio: прошлое и чего хочет, одно предложение до 120 знаков.
-- habits: повадки и манера речи, до 100 знаков.
-- mood: в каком состоянии сейчас, до 60 знаков, например «не спал двое суток, злой».
-- fears: чего боится, до 70 знаков, с маленькой буквы.
-- press: как его запугать, что действует, а что нет, до 90 знаков, с маленькой буквы.
+- about: кто это и чем опасен, до 55 знаков, без имени.
+- bio: прошлое и чего хочет, до 80 знаков.
+- habits: повадки и манера речи, до 70 знаков.
+- mood: в каком состоянии сейчас, до 45 знаков, например «не спал двое суток, злой».
+- fears: чего боится, до 50 знаков, с маленькой буквы.
+- press: как его запугать, что действует, а что нет, до 70 знаков, с маленькой буквы.
 - nerve: твёрдость от 0 до 1, у всех разная.
 - kinNom: близкий взрослый человек, кто он и имя: «брат Рихард». kinAcc: то же в винительном: «брата Рихарда».
-- sin: конкретная тайна, до 120 знаков, с маленькой буквы.
-- headline: газетный заголовок о ней, до 80 знаков, с именем или фирмой.
+- sin: конкретная тайна, до 90 знаков, с маленькой буквы.
+- headline: газетный заголовок о ней, до 65 знаков, с именем или фирмой.
 
 Тайны только деловые и житейские: деньги, ложь, предательство, самозванство. Без сексуального насилия и без детей. Избегай штампов, удивляй деталями.`;
 
@@ -116,7 +116,7 @@ export class Cast {
       this.onReady({});
       // С негодным ключом или пустым счётом повторять бесполезно.
       if ([401, 402, 403, 404].includes(statusOf(error))) return;
-      await new Promise((done) => setTimeout(done, 3000 * (i + 1)));
+      await new Promise((done) => setTimeout(done, Math.max(3000 * (i + 1), Math.min(120_000, (error as { wait?: number } | null)?.wait ?? 0))));
       if (this.stop.signal.aborted) return;
     }
   }
@@ -133,7 +133,7 @@ export class Cast {
     const ids = crew.filter((id) => !this.people[id]);
     const c = ai.config;
     if (ids.length === 0 || !c) return;
-    const raw = await race(c, { system: SYSTEM, user: ask(ids), schema: crewSchema(ids), max: 8000, timeout: LIMIT_MS }, HEDGE_MS, this.stop.signal);
+    const raw = await race(c, { system: SYSTEM, user: ask(ids), schema: crewSchema(ids), max: 8000, timeout: LIMIT_MS, light: true }, HEDGE_MS, this.stop.signal);
     if (this.stop.signal.aborted) return;
     const got = read(ids, raw);
     Object.assign(this.people, got);

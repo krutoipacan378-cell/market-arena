@@ -1,4 +1,5 @@
 import { best, spare, talks } from '../src/ui/ai/pick';
+import { bench, exhausted, forget, resting } from '../src/ui/ai/quota';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTACTS } from '../src/sim/corp/cast';
 import { ACTS_OF, DEEDS } from '../src/sim/corp/corp';
@@ -93,7 +94,7 @@ describe('перегруженный сервер', () => {
     const { ask } = await import('../src/ui/ai/client');
     const r = await ask({ provider: 'gemini', url: 'http://x.test', key: 'k', model: 'models/gemini-flash-latest' }, 'lange', LEGEND, 'u', new AbortController().signal);
     expect(r.text).toBe('Слушаю.');
-    expect(asked).toEqual(['models/gemini-flash-latest', 'models/gemini-flash-latest', 'models/gemini-3.5-flash']);
+    expect(asked).toEqual(['models/gemini-flash-latest', 'models/gemini-3.5-flash']);
   });
 });
 
@@ -167,6 +168,54 @@ describe('ИИ ведёт новости и эфир', () => {
   });
 });
 
+describe('лимиты ключа', () => {
+  const c = { provider: 'gemini', url: 'http://q.test', key: 'k', model: 'models/gemini-3.5-flash' } as const;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    forget();
+  });
+
+  it('ждёт, сколько велели, а дневной лимит обходит надолго', () => {
+    exhausted(c, 'a', 'Quota exceeded, limit: 10. Please retry in 21.5s.', 0);
+    expect(resting(c, 'a', 0)).toBe(22_000);
+    exhausted(c, 'b', '[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"},{"retryDelay":"33s"}]', 0);
+    expect(resting(c, 'b', 0)).toBeGreaterThan(3_600_000);
+    exhausted(c, 'c', '{"retryDelay":"33s"}', 0);
+    expect(resting(c, 'c', 0)).toBe(33_500);
+    exhausted(c, 'd', '', 0);
+    expect(resting(c, 'd', 0)).toBe(30_000);
+    exhausted(c, 'd', '', 0);
+    expect(resting(c, 'd', 0)).toBe(120_000);
+  });
+
+  it('фоновой работе лёгкие модели, разговору выбранная', () => {
+    const ids = ['models/gemini-3.5-flash', 'models/gemini-3.5-flash-lite', 'models/gemini-3-pro', 'models/gemma-4-31b-it', 'models/gemini-3.5-flash-image'];
+    expect(bench(ids, c.model, true)).toEqual(['models/gemini-3.5-flash-lite', 'models/gemini-3.5-flash', 'models/gemma-4-31b-it']);
+    expect(bench(ids, c.model, false)[0]).toBe(c.model);
+  });
+
+  it('исчерпанную модель второй раз не спрашивает, а эфир уступает разговору', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, o: { body?: string }) => {
+      if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: c.model }, { id: `${c.model}-lite` }] }), { status: 200 });
+      const { model } = JSON.parse(o.body as string) as { model: string };
+      asked.push(model.endsWith('lite') ? 'lite' : 'flash');
+      if (!model.endsWith('lite')) return new Response(JSON.stringify([{ error: { message: 'You exceeded your current quota. Quota: PerDay' } }]), { status: 429 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'да' } }] }), { status: 200 });
+    });
+    const { talk } = await import('../src/ui/ai/client');
+    const q = { system: 's', user: 'u', schema: {}, max: 10, timeout: 5000 };
+    const go = (x = {}): Promise<string> => talk(c, { ...q, ...x }, new AbortController().signal);
+    expect(await go()).toBe('да');
+    expect(await go()).toBe('да');
+    expect(asked).toEqual(['flash', 'lite', 'lite']);
+    await expect(go({ idle: true })).rejects.toThrow('Бережём лимит');
+    exhausted(c, `${c.model}-lite`, 'PerDay');
+    await expect(go()).rejects.toThrow('Дневной лимит');
+    expect(asked).toHaveLength(3);
+  });
+});
+
 describe('скорость', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -182,7 +231,7 @@ describe('скорость', () => {
     });
     const { race } = await import('../src/ui/ai/client');
     const q = { system: 's', user: 'u', schema: {}, max: 10, timeout: 5000 };
-    expect(await race({ provider: 'gemini', url: 'http://x.test', key: 'k', model: 'models/gemini-3.5-flash' }, q, 20, new AbortController().signal)).toBe('быстро');
+    expect(await race({ provider: 'gemini', url: 'http://fast.test', key: 'k', model: 'models/gemini-3.5-flash' }, q, 20, new AbortController().signal)).toBe('быстро');
     expect(asked.map((x) => x.model)).toEqual(['models/gemini-3.5-flash', 'models/gemini-3.5-flash-lite']);
     expect(asked[0]?.reasoning_effort).toBe('low');
   });
