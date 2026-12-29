@@ -1,7 +1,7 @@
-import type { ContactId } from './cast';
+import type { ContactId, StaffId } from './cast';
 
-/** Кого можно взять в оборот: все, кроме самого Исполнителя. */
-export type Target = Exclude<ContactId, 'shade'>;
+/** Кого можно взять в оборот: все, кроме своих. */
+export type Target = Exclude<ContactId, StaffId>;
 export const DARK_OPS = ['dossier', 'blackmail', 'hostage', 'release', 'ransom', 'smear', 'bribe'] as const;
 export type DarkOp = (typeof DARK_OPS)[number];
 

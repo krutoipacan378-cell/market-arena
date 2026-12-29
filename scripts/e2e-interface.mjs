@@ -145,7 +145,23 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
       await page.waitForFunction(() => [...document.querySelectorAll('.ord[data-active]')].some((e) => /Эту услугу предложил ты сам/.test(e.textContent)), { timeout: 15_000 }).catch(() => say(false, 'своё предложение не стало заказом'));
       await g.shot('corp-offer');
       await g.click('corp-flat');
-      await page.waitForFunction((s) => document.querySelector(s).textContent === '0', { timeout: 20_000 }, T('corp-shares')).catch(() => say(false, '«Продать всё» не продала'));
+      await page.waitForFunction((s) => document.querySelector(s).textContent === '0', { timeout: 20_000 }, T('corp-shares')).catch(() => say(false, '«Закрыть» не продала'));
+      await g.click('corp-short');
+      await page.waitForFunction(() => /Шорт, акций/.test(document.querySelector('.hud__trade').textContent), { timeout: 15_000 }).catch(() => say(false, 'шорт не открылся'));
+      await g.shot('corp-short');
+      await g.click('corp-flat');
+      await page.waitForFunction((s) => document.querySelector(s).textContent === '0', { timeout: 20_000 }, T('corp-shares')).catch(() => say(false, 'шорт не закрылся'));
+      await g.click('god-tab-mail');
+      await g.click('mail-back');
+      await g.click('mail-to-ace');
+      await g.click('ace-long');
+      await g.click('mail-send');
+      await page.waitForSelector(T('deal'), { visible: true, timeout: 5000 }).catch(() => say(false, 'квант не взял приказ'));
+      say(/Приказ принят, лонг/.test((await lines()).join()), 'квант не подтвердил приказ');
+      await g.shot('corp-ace');
+      await page.type(T('mail-input'), 'закрой всё');
+      await g.click('mail-send');
+      await page.waitForFunction((s) => !document.querySelector(s), { timeout: 20_000 }, T('deal')).catch(() => say(false, 'квант не закрыл сделку'));
       await g.click('god-tab-quants');
       say((await page.$$eval('.qf__place', (e) => e.map((x) => x.textContent).sort().join(''))) === '12345', 'в гонке фирм нет пяти мест');
       await g.click('speed-20');
@@ -188,7 +204,7 @@ export async function interfaceTour({ name, mobile, need, report, open }) {
         // Запрос на придумывание людей: у каждого своя тайна.
         if (who) {
           legends++;
-          const ids = ['quant-book', 'quant-flow', 'quant-revert', 'quant-trend', 'quant-mix', 'lange', 'sun', 'ross', 'toros', 'lattice', 'aurora', 'orion', 'northbridge', 'blackmoor', 'larsen', 'vesper', 'shade'];
+          const ids = ['quant-book', 'quant-flow', 'quant-revert', 'quant-trend', 'quant-mix', 'lange', 'sun', 'ross', 'toros', 'lattice', 'aurora', 'orion', 'northbridge', 'blackmoor', 'larsen', 'vesper', 'shade', 'ace'];
           return reply(JSON.stringify(Object.fromEntries(ids.map((id) => [id, { about: `Проверочный человек ${id}`, bio: 'Вырос в порту', habits: 'говорит коротко', mood: `Проверочный человек ${id}`, fears: 'бедности', press: 'долгами', nerve: 0.4, kinNom: 'брат Тест', kinAcc: 'брата Теста', sin: `тайна номер ${id}`, headline: `Раскрыта тайна ${id}` }]))));
         }
         const all = JSON.stringify(body);

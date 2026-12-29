@@ -4,8 +4,10 @@ import type { FundId } from '../../bots/quant-watch';
 export type WhaleContact = 'lange' | 'sun' | 'ross';
 export type MakerContact = 'toros' | 'lattice';
 export type ClientId = 'aurora' | 'orion' | 'northbridge' | 'blackmoor' | 'larsen' | 'vesper';
-export type ContactId = FundId | WhaleContact | MakerContact | ClientId | 'shade';
-export type Role = 'fund' | 'whale' | 'maker' | 'client' | 'fixer';
+export type ContactId = FundId | WhaleContact | MakerContact | ClientId | StaffId;
+/** Свои люди босса: Исполнитель и личный квант. */
+export type StaffId = 'shade' | 'ace';
+export type Role = 'fund' | 'whale' | 'maker' | 'client' | 'fixer' | 'trader';
 
 export interface Contact {
   readonly id: ContactId;
@@ -35,6 +37,7 @@ export const CONTACTS: readonly Contact[] = [
   { id: 'larsen', role: 'client', name: 'Брокер Ларсен', firm: 'Дом Ларсена', about: 'Живёт с оборота: чем больше сделок, тем лучше.', color: '#b7c26a' },
   { id: 'vesper', role: 'client', name: 'Тихий партнёр', firm: 'Vesper Group', about: 'Делает ставки на то, какая квант-фирма победит.', color: '#c78bb0' },
   { id: 'shade', role: 'fixer', name: 'Исполнитель', firm: 'твой человек', about: 'Правая рука и личный помощник. Находит людей, тайны и рычаги, говорит правду в лицо.', color: '#8c8f9a' },
+  { id: 'ace', role: 'trader', name: 'Артур Вельт', firm: 'твой квант', about: 'Личный квант. Напиши, почём купить и почём продать, он исполнит за долю прибыли.', color: '#5fd0a8' },
 ];
 
 const byId = new Map(CONTACTS.map((c) => [c.id, c]));
@@ -43,5 +46,8 @@ export function contact(id: ContactId): Contact {
   if (!c) throw new Error(`Нет собеседника ${id}`);
   return c;
 }
+export const isStaff = (id: unknown): id is StaffId => id === 'shade' || id === 'ace';
+/** Все, кроме своих: те, на кого можно давить. */
+export const RIVALS: readonly Contact[] = CONTACTS.filter((c) => !isStaff(c.id));
 export const isContact = (id: unknown): id is ContactId => byId.has(id as ContactId);
 export const CORP_NAME = 'Обсидиан';

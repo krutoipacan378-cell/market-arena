@@ -24,6 +24,10 @@ describe('ИИ в переписке', () => {
         expect(p.errands).toBeDefined();
         continue;
       }
+      if (c.id === 'ace') {
+        expect(s).toContain('- do: long, short, close');
+        continue;
+      }
       for (const a of ACTS_OF[c.role]) expect(s).toContain(`- ${a}:`);
       expect(p.act?.enum).toEqual(ACTS_OF[c.role]);
     }

@@ -142,7 +142,7 @@ const MAX_QTY = 100_000_000;
 
 /**
  * Биржа с непрерывным двойным аукционом: приоритет цена-время, частичное исполнение,
- * резервирование денег и акций, комиссии на отдельном счёте. Плеча и шортов нет.
+ * резервирование денег и акций, комиссии на отдельном счёте. Плеча нет, для шорта акции занимают по-настоящему (lend).
  */
 export class Exchange {
   readonly accounts = new Map<number, Account>();
@@ -351,6 +351,16 @@ export class Exchange {
     if (freeCash(a) < money) return false;
     a.cash -= money;
     this.account(to).cash += money;
+    return true;
+  }
+
+  /** Передать свободные акции со счёта на счёт: заём под шорт и его возврат. Сделки нет, сумма не меняется. */
+  lend(from: number, to: number, qty: number): boolean {
+    if (from === to || !Number.isSafeInteger(qty) || qty <= 0) return false;
+    const a = this.account(from);
+    if (freeShares(a) < qty) return false;
+    a.shares -= qty;
+    this.account(to).shares += qty;
     return true;
   }
 

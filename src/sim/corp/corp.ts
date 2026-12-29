@@ -7,8 +7,11 @@ import { Rng } from '../../core/rng';
 import type { BotSlot } from '../bot-desk';
 import { type EventId, EVENTS, eventSpec } from '../events/catalog';
 import type { Simulation } from '../simulation';
-import { CONTACTS, contact, type ContactId, CORP_NAME, isContact, type MakerContact, type Role, type WhaleContact } from './cast';
+import { CONTACTS, contact, type ContactId, CORP_NAME, isContact, isStaff, type MakerContact, type Role, type WhaleContact } from './cast';
 import { appraise, Contract, type ContractState, draw, KINDS, type Offer, OFFER_LIMITS, OFFER_SECONDS } from './contracts';
+import { Broker } from './broker';
+import { type DealState, Trader } from './trader';
+import { type Deal, wish } from './wish';
 import type { League, LeagueNews, LeagueState } from './league';
 import { isTopic, type Topic, TOPICS } from './words';
 import { BLACKMAIL_MS, clean, DARK_FEE, DARK_OPS, type DarkOp, HOLD_MS, type Legend, type Legends, SMEAR_MS, type Target } from './dark';
@@ -25,7 +28,11 @@ export type CorpCommand =
   /** Дело для Исполнителя против on. ally: кого подкупить. */
   | { readonly type: 'dark'; readonly op: DarkOp; readonly on: ContactId; readonly ally?: ContactId }
   /** Слова босса ложатся в переписку. Отвечает на них ИИ. */
-  | { readonly type: 'say'; readonly to: ContactId; readonly text: string }
+  | { readonly type: 'say'; readonly to: ContactId; readonly text: string; /** ИИ не подключён, ответить словами некому. */ readonly alone?: boolean }
+  /** Приказ личному кванту. */
+  | ({ readonly type: 'deal' } & Deal)
+  /** Закрыть его сделку по рынку; null: все сразу. */
+  | { readonly type: 'quit'; readonly id: number | null }
   /** Исполнить угрозу. */
   | { readonly type: 'hit'; readonly to: ContactId }
   /** Истории людей, которые ИИ придумал для этого рынка. */
@@ -35,7 +42,7 @@ export type CorpCommand =
   | { readonly type: 'accept' | 'decline'; readonly id: number }
   /** Предложить свою услугу за свою цену. Заказчик согласится, поторгуется или откажет. */
   | ({ readonly type: 'offer' } & Offer)
-  /** Своя сделка корпорации на бирже, центы. */
+  /** Своя сделка корпорации на бирже, центы. Продажа сверх своих акций открывает шорт. */
   | { readonly type: 'trade'; readonly side: Side; readonly money: number }
   | { readonly type: 'flat' }
   | { readonly type: 'lobby' };
@@ -49,6 +56,7 @@ export const ACTS_OF: Readonly<Record<Role, readonly Act[]>> = {
   fund: ['none', 'up', 'down', 'pay', 'snitch'],
   client: ['none', 'raise', 'pay', 'snitch'],
   fixer: ['none'],
+  trader: ['none'],
 };
 
 /** Что Исполнитель делает по слову босса: всё, что босс может сам, и свои тёмные дела. */
@@ -72,6 +80,8 @@ export interface ReplyCommand {
   readonly act: Act;
   /** Только у Исполнителя: что он делает по этому приказу. */
   readonly errands?: readonly Errand[];
+  /** Только у личного кванта: какую сделку он открывает или что закрывает все. */
+  readonly deal?: Deal | 'close';
   /** Сколько процентов обычной цены он берёт за работу. */
   readonly price: number;
   /** Сколько отдаёт тебе или насколько поднимает гонорар, центы. */
@@ -120,8 +130,12 @@ export interface ContactState {
 }
 
 export interface CorpState {
+  /** Свободные деньги: залог под шорт сюда не входит. */
   readonly cash: number;
+  /** Своя позиция; меньше нуля, если корпорация в шорте. */
   readonly shares: number;
+  /** Сделки личного кванта. */
+  readonly deals: readonly DealState[];
   readonly equity: number;
   /** Капитал на старте, центы. */
   readonly start: number;
@@ -156,6 +170,15 @@ const CLIENT_CASH = 400_000_000;
 const FIRST_CLIENT = 1100;
 const REGULATOR = 1200;
 const FIXERS = 1201;
+const LENDER = 1202;
+const WAGES = 1203;
+const DEALS = 1210;
+/** Акции брокера: на рынок они выходят, только когда кто-то открывает шорт. */
+const LENDER_SHARES = 10_000_000;
+/** Столько от цены занятых акций заперто в залоге. */
+const COLLATERAL = 1.3;
+/** Меньше этого своих денег на доллар шорта, и брокер закрывает его сам. */
+const CALL = 0.15;
 const LEAD_MS = 20_000;
 /** Через сколько после наводки собеседник сверяет её с ценой. */
 const CHECK_MS = 55_000;
@@ -223,7 +246,11 @@ export class Corp {
   private failed = 0;
   private warned = false;
   private avg = 0;
-  private work: { side: Side; left: number; slice: number; until: number } | null = null;
+  private pos = 0;
+  private calledAt = -Infinity;
+  private readonly broker: Broker;
+  private readonly trader: Trader;
+  private work: { forced?: boolean; side: Side; left: number; slice: number; until: number } | null = null;
   private bets: Bet[] = [];
   private planned: { at: number; event: EventId }[] = [];
   private leases: { until: number; slots: { slot: BotSlot; old: Params; now: Params }[]; to: MakerContact }[] = [];
@@ -242,6 +269,23 @@ export class Corp {
     sim.join(me, START_CASH, 0);
     sim.join(REGULATOR, 0, 0);
     sim.join(FIXERS, 0, 0);
+    sim.join(LENDER, 0, LENDER_SHARES);
+    sim.join(WAGES, 0, 0);
+    this.broker = new Broker(sim.exchange, LENDER);
+    this.trader = new Trader(
+      sim,
+      this.broker,
+      {
+        purse: () => this.purse,
+        take: (account, money) => this.pay(me, account, money),
+        give: (account, money, wage) => {
+          this.pay(account, me, money);
+          this.pay(account, WAGES, wage);
+        },
+        say: (text, tone) => this.stir('ace', text, tone),
+      },
+      DEALS,
+    );
     CONTACTS.filter((c) => c.role === 'client').forEach((c, i) => {
       sim.join(FIRST_CLIENT + i, CLIENT_CASH, 0);
       this.wallets.set(c.id, FIRST_CLIENT + i);
@@ -253,9 +297,14 @@ export class Corp {
     const makers = rich('maker');
     (['toros', 'lattice'] as const).forEach((id, i) => this.sit(id, makers[i], true));
     sim.exchange.onTrade((t) => {
-      if (t.buyer !== me) return;
-      const { shares } = this.account;
-      this.avg = shares > 0 ? (this.avg * (shares - t.qty) + t.price * t.qty) / shares : 0;
+      if (t.buyer === t.seller || (t.buyer !== me && t.seller !== me)) return;
+      const d = t.buyer === me ? t.qty : -t.qty;
+      const was = this.pos;
+      this.pos += d;
+      // Средняя цена меняется, когда позиция растёт; перевернулась, значит началась заново.
+      if (this.pos === 0) this.avg = 0;
+      else if (was * d >= 0) this.avg = (this.avg * Math.abs(was) + t.price * t.qty) / Math.abs(this.pos);
+      else if (was * this.pos < 0) this.avg = t.price;
     });
     this.nextOffer = sim.now + 4000;
     this.post('desk', `Ты во главе корпорации «${CORP_NAME}». На счету ${usd(START_CASH)}. Заказчики уже звонят.`);
@@ -276,6 +325,11 @@ export class Corp {
 
   private get account() {
     return this.sim.exchange.account(this.me);
+  }
+
+  /** Что можно тратить. Выручка от шорта и залог под него заперты, пока акции не вернулись брокеру. */
+  private get purse(): number {
+    return Math.max(0, freeCash(this.account) - Math.ceil(this.broker.owed(this.me) * this.sim.exchange.lastPrice * COLLATERAL));
   }
 
   private post(who: MailLine['with'], text: string, tone: MailLine['tone'] = 'info', mine = false): void {
@@ -303,6 +357,7 @@ export class Corp {
   /** Перевод между участниками. Гонка квант-фирм не считает его прибылью. */
   private pay(from: number, to: number, money: number): boolean {
     const sum = Math.floor(money);
+    if (from === this.me && sum > this.purse) return false;
     if (!this.sim.exchange.transfer(from, to, sum)) return false;
     this.league.moved(from, -sum);
     this.league.moved(to, sum);
@@ -329,7 +384,7 @@ export class Corp {
   }
 
   private captive(id: ContactId): boolean {
-    return id !== 'shade' && this.held.has(id);
+    return !isStaff(id) && this.held.has(id);
   }
 
   private floor(id: ContactId): number {
@@ -345,15 +400,15 @@ export class Corp {
   noticed(id: EventId, power: number): void {
     const spec = eventSpec(id);
     this.suspect((spec.major ? 13 : 6) * power);
-    const holds = this.account.shares * this.sim.exchange.lastPrice > 5_000_000;
-    if (holds && spec.tone === 'good') {
+    const stake = this.pos * this.sim.exchange.lastPrice;
+    if ((stake > 5_000_000 && spec.tone === 'good') || (stake < -5_000_000 && spec.tone === 'bad')) {
       this.suspect(5);
-      this.post('desk', 'Надзор заметил: корпорация держала акции перед хорошей новостью.', 'bad');
+      this.post('desk', stake > 0 ? 'Надзор заметил: корпорация держала акции перед хорошей новостью.' : 'Надзор заметил: корпорация стояла в шорте перед плохой новостью.', 'bad');
     }
   }
 
   private raid(): void {
-    const fine = Math.floor(freeCash(this.account) * 0.35);
+    const fine = Math.floor(this.purse * 0.35);
     this.pay(this.me, REGULATOR, fine);
     const broken = this.contracts.filter((c) => c.active);
     for (const c of broken) {
@@ -370,7 +425,7 @@ export class Corp {
   }
 
   private get lobbyPrice(): number {
-    return Math.max(2_000_000, Math.floor(freeCash(this.account) * 0.08));
+    return Math.max(2_000_000, Math.floor(this.purse * 0.08));
   }
 
   // Каждую секунду
@@ -387,7 +442,9 @@ export class Corp {
     this.heat = Math.max(0, this.heat - 0.12);
     for (const [id, f] of this.fear) this.fear.set(id, Math.max(this.captive(id) ? 0.8 : 0, f - 0.001));
     this.guard();
+    this.margin();
     this.trade();
+    this.trader.second();
     for (const p of this.planned.filter((x) => x.at <= now)) this.fire(p.event);
     this.planned = this.planned.filter((x) => x.at > now);
     this.settle();
@@ -466,7 +523,7 @@ export class Corp {
         this.stir(who, `Заказ выполнен. Гонорар ${usd(fee)} пришёл на счёт корпорации.`, 'good');
         this.post('desk', `${contact(who).firm}: заказ выполнен, ${usd(fee)} на счету.`, 'good');
       } else {
-        const fine = Math.min(c.forfeit, freeCash(this.account));
+        const fine = Math.min(c.forfeit, this.purse);
         if (fine > 0) this.pay(this.me, this.wallet(who), fine);
         this.failed++;
         this.rep = clamp(this.rep - 9, 0, 100);
@@ -546,11 +603,27 @@ export class Corp {
     if (n.kind === 'back') this.post('wire', `${contact(n.who).firm} вернулась к собственной модели`);
   }
 
+  /** Шорт ушёл так далеко против босса, что своих денег почти не осталось: брокер выкупает акции сам. */
+  private margin(): void {
+    const debt = this.broker.owed(this.me) * this.sim.exchange.lastPrice;
+    if (debt === 0 || this.work?.forced || this.account.cash - debt > debt * CALL) return;
+    const qty = this.broker.owed(this.me);
+    this.work = { side: 'buy', left: qty, slice: Math.max(1, Math.ceil(qty / 5)), until: this.sim.now + 25_000, forced: true };
+    if (this.sim.now - this.calledAt < 60_000) return;
+    this.calledAt = this.sim.now;
+    this.post('desk', 'Шорт ушёл в большой минус. Брокер закрывает его и выкупает акции.', 'bad');
+    this.stir('shade', 'Брокер принудительно закрывает шорт корпорации: цена ушла против нас.', 'bad');
+  }
+
   private trade(): void {
     const w = this.work;
     if (!w) return;
     const { exchange, now } = this.sim;
-    const r = exchange.market(this.me, w.side, w.side === 'sell' ? Math.min(w.slice, w.left, Math.max(1, this.account.shares)) : Math.min(w.slice, w.left));
+    const lots = Math.min(w.slice, w.left);
+    // Своих акций не хватает: остальное занимаем у брокера, это и есть шорт.
+    if (w.side === 'sell') this.broker.borrow(this.me, lots);
+    const r = exchange.market(this.me, w.side, lots);
+    this.broker.settle(this.me);
     w.left -= r.filled;
     if (w.left > 0 && now < w.until && r.reason !== 'no-cash' && r.reason !== 'no-shares') return;
     this.work = null;
@@ -591,7 +664,11 @@ export class Corp {
       case 'trade':
         return this.start(c.side, c.money);
       case 'flat':
-        return this.account.shares > 0 ? this.start('sell', Infinity) : 'Продавать нечего: акций у корпорации нет.';
+        return this.pos === 0 ? 'Закрывать нечего: своей позиции у корпорации нет.' : this.start(this.pos > 0 ? 'sell' : 'buy', Infinity);
+      case 'deal':
+        return this.trader.start(c);
+      case 'quit':
+        return this.trader.quit(c.id);
       case 'lobby': {
         const cost = this.lobbyPrice;
         if (this.heat < 5) return 'Надзор и так смотрит в другую сторону.';
@@ -627,7 +704,7 @@ export class Corp {
   /** quiet: Исполнитель уже ответил словами, второй раз отзываться ему незачем. */
   private dark(c: Extract<CorpCommand, { type: 'dark' }>, quiet = false): string | null {
     const { on, op } = c;
-    if (!isContact(on) || on === 'shade') return 'Скажи, против кого работать.';
+    if (!isContact(on) || isStaff(on)) return 'Скажи, против кого работать.';
     const { now } = this.sim;
     const { name, firm, role } = contact(on);
     const who = role === 'client' ? firm : name;
@@ -638,7 +715,7 @@ export class Corp {
     const hurt = (text: string, tone: MailLine['tone'] = 'bad'): void => this.stir(on, text, tone);
     if (op !== 'dossier' && !this.known.has(on)) return `Сначала досье: про ${who} мы ничего не знаем.`;
     const fee = op === 'dossier' || op === 'hostage' || op === 'smear' || op === 'bribe' ? DARK_FEE[op] : 0;
-    if (freeCash(this.account) < fee) return `Исполнитель берёт ${usd(fee)} вперёд, столько на счету нет.`;
+    if (this.purse < fee) return `Исполнитель берёт ${usd(fee)} вперёд, столько на счету нет.`;
     const charge = (): boolean => this.pay(this.me, FIXERS, fee);
 
     if (op === 'dossier') {
@@ -676,7 +753,7 @@ export class Corp {
       this.fear.set(on, Math.max(0.85, this.fear.get(on) ?? 0));
       this.believe(on, -0.4);
       this.suspect(16);
-      for (const x of CONTACTS) if (x.id !== on && x.role !== 'fixer') this.scare(x.id, 0.05);
+      for (const x of CONTACTS) if (x.id !== on && !isStaff(x.id)) this.scare(x.id, 0.05);
       tell(`${kin.nom} у твоих людей (${who}). Держать можно ${HOLD_MS / 60_000} минуты.`);
       hurt(`Твои люди забрали ${kin.acc}. Держать можно ${HOLD_MS / 60_000} минуты.`);
       return null;
@@ -766,11 +843,15 @@ export class Corp {
   private start(side: Side, money: number): string | null {
     const { exchange, now } = this.sim;
     const price = exchange.lastPrice;
-    const a = this.account;
-    const want = Number.isFinite(money) ? Math.floor(Math.max(0, money) / price) : money === Infinity ? a.shares : 0;
-    const have = side === 'buy' ? Math.floor((freeCash(a) * 0.97) / price) : a.shares;
+    if (this.work?.forced) return 'Брокер ещё закрывает шорт. Подожди.';
+    const own = Math.max(0, this.pos);
+    const owed = Math.max(0, -this.pos);
+    const want = Number.isFinite(money) ? Math.floor(Math.max(0, money) / price) : money === Infinity ? own + owed : 0;
+    // Шорт не больше своих денег: иначе первый же рост цены нечем было бы оплатить.
+    const room = Math.max(0, Math.floor((freeCash(this.account) - 2 * owed * price) / price));
+    const have = side === 'buy' ? Math.min(Math.floor((freeCash(this.account) * 0.97) / price), owed + Math.floor((this.purse * 0.97) / price)) : own + room;
     const qty = Math.min(want, have);
-    if (qty < 1) return side === 'buy' ? 'На покупку не хватает денег.' : 'Продавать нечего: акций у корпорации нет.';
+    if (qty < 1) return side === 'buy' ? 'На покупку не хватает денег.' : 'Больше в шорт не дадут: на залог не хватает денег.';
     this.work = { side, left: qty, slice: Math.max(1, Math.ceil(qty / 10)), until: now + 25_000 };
     return null;
   }
@@ -778,7 +859,9 @@ export class Corp {
   private talk(c: Extract<CorpCommand, { to: unknown }>): string | null {
     if (c.type === 'say') {
       const text = c.text.trim().slice(0, 500);
-      if (text) this.post(c.to, text, 'info', true);
+      if (!text) return null;
+      this.post(c.to, text, 'info', true);
+      if (c.to === 'ace') this.dictate(text, c.alone === true);
       return null;
     }
     if (c.type === 'reply') return this.reply(c);
@@ -787,6 +870,17 @@ export class Corp {
     if (c.type === 'leak') return this.leak(c);
     if (c.type === 'order') return this.hire(c);
     return this.quotes(c);
+  }
+
+  /** Цены в приказе понятны и без ИИ, поэтому квант берётся за дело сразу. */
+  private dictate(text: string, alone: boolean): void {
+    const w = wish(text, this.sim.exchange.lastPrice);
+    if (w === null) {
+      if (alone) this.fact('ace', 'Не понял приказ. Напиши обе цены, например: «купи по 100 и продай по 110 на 20 млн, 3 процента твои». Для шорта: «шорт по 110, откупи по 100».');
+      return;
+    }
+    const no = w === 'close' ? this.trader.quit(null) : this.trader.start(w);
+    if (no) this.stir('ace', no, 'bad');
   }
 
   private tip(c: Extract<CorpCommand, { type: 'tip' }>): string | null {
@@ -877,7 +971,7 @@ export class Corp {
     if (!slot || contact(c.to).role !== 'whale' || (c.side !== 'buy' && c.side !== 'sell')) return 'Такую работу берут только киты.';
     if (slot.directive || slot.out) return 'Кит сейчас занят.';
     const fee = this.orderPrice(c.to, c.side);
-    if (freeCash(this.account) < fee) return `Кит просит ${usd(fee)}, столько на счету нет.`;
+    if (this.purse < fee) return `Кит просит ${usd(fee)}, столько на счету нет.`;
     const part = c.side === 'sell' ? slot.account.shares : slot.account.cash / this.sim.exchange.lastPrice;
     if (part * 0.6 < 1) {
       return c.side === 'sell' ? 'Ему нечего продавать.' : 'Он весь в акциях, денег нет.';
@@ -908,7 +1002,7 @@ export class Corp {
     const { now, desk, exchange } = this.sim;
     const { role, firm } = contact(to);
     const slot = this.seats.get(to);
-    if (role === 'client' || !slot) return role === 'fixer' ? 'Его самого трогать некому.' : 'Заказчиков не трогают: они платят.';
+    if (role === 'client' || !slot) return role === 'trader' ? 'Своих не трогают.' : role === 'fixer' ? 'Его самого трогать некому.' : 'Заказчиков не трогают: они платят.';
     if (slot.out) return 'Там уже некого наказывать.';
     if ((this.bruised.get(to) ?? 0) > now) return 'Он ещё не отошёл от прошлого раза.';
     const frozen = role === 'maker' ? this.team(to as MakerContact) : [slot];
@@ -954,15 +1048,18 @@ export class Corp {
         const no = this.errand(e);
         if (no) this.stir(to, no, 'bad');
       }
+    } else if (to === 'ace') {
+      const no = c.deal === undefined ? null : c.deal === 'close' ? this.trader.quit(null) : this.trader.start(c.deal);
+      if (no) this.fact(to, no, 'bad');
     } else {
       this.perform(to, act, rate, Math.floor(fin(c.amount, 0, 1e9)));
     }
     const trust = Math.round(fin(c.trust, -20, 20));
     const fear = Math.round(fin(c.fear, -20, 20));
-    if (role !== 'client' && role !== 'fixer') this.believe(to, trust / 100);
+    if (role !== 'client' && !isStaff(to)) this.believe(to, trust / 100);
     this.scare(to, fear / 100);
     if (fear > 0) this.suspect(fear * 0.2);
-    const parts = [...(fear !== 0 ? [`страх ${fear > 0 ? '+' : '−'}${Math.abs(fear)}`] : []), ...(trust !== 0 && role !== 'client' && role !== 'fixer' ? [`доверие ${trust > 0 ? '+' : '−'}${Math.abs(trust)}`] : [])];
+    const parts = [...(fear !== 0 ? [`страх ${fear > 0 ? '+' : '−'}${Math.abs(fear)}`] : []), ...(trust !== 0 && role !== 'client' && !isStaff(to) ? [`доверие ${trust > 0 ? '+' : '−'}${Math.abs(trust)}`] : [])];
     if (parts.length > 0) this.fact(to, parts.join(', ').replace(/^./, (x) => x.toUpperCase()));
     return null;
   }
@@ -979,7 +1076,7 @@ export class Corp {
       const money = typeof e.money === 'number' && e.money > 0 ? e.money : 0;
       return money > 0 ? did(`Заявка корпорации: ${e.do === 'buy' ? 'купить' : 'продать'} акций на ${usd(money)}.`, this.obey({ type: 'trade', side: e.do, money })) : 'На какую сумму, не сказано.';
     }
-    if (e.do === 'flat') return did('Корпорация распродаёт все свои акции.', this.obey({ type: 'flat' }));
+    if (e.do === 'flat') return did('Корпорация закрывает свою позицию.', this.obey({ type: 'flat' }));
     if (e.do === 'lobby') return did('Лоббистам заплачено.', this.obey({ type: 'lobby' }));
     if (e.do === 'event') {
       const spec = EVENTS.find((x) => x.id === e.event);
@@ -989,7 +1086,7 @@ export class Corp {
       this.fact('shade', `Устроено: ${spec.name.replace(/^./, (x) => x.toLowerCase())}.`);
       return null;
     }
-    if (!on || !isContact(on) || on === 'shade') return 'С кем работать, не сказано.';
+    if (!on || !isContact(on) || isStaff(on)) return 'С кем работать, не сказано.';
     const { name, firm, role } = contact(on);
     const who = role === 'whale' ? name : firm;
     if (e.do === 'accept' || e.do === 'decline') {
@@ -1050,7 +1147,7 @@ export class Corp {
       this.fact(to, `${who} ставит свои деньги на ${act === 'up' ? 'рост' : 'падение'}. Через минуту сверит с ценой.`);
       return;
     }
-    const side: Side = act === 'strike' ? (this.account.shares > 0 ? 'sell' : 'buy') : (act as Side);
+    const side: Side = act === 'strike' ? (this.pos > 0 ? 'sell' : 'buy') : (act as Side);
     if ((side === 'sell' ? slot.account.shares : slot.account.cash / this.sim.exchange.lastPrice) * 0.6 < 1) return this.fact(to, side === 'sell' ? `${name}: продавать нечего.` : `${name}: покупать не на что.`);
     if (act === 'strike') {
       this.send(slot, side, 0.5, 30_000);
@@ -1106,13 +1203,14 @@ export class Corp {
     const a = this.account;
     const price = exchange.lastPrice;
     return {
-      cash: a.cash,
-      shares: a.shares,
-      equity: a.cash + a.shares * price,
+      cash: this.purse,
+      shares: this.pos,
+      deals: this.trader.state(),
+      equity: a.cash + this.pos * price + this.trader.worth(),
       start: START_CASH,
       earned: this.earned,
-      avg: a.shares > 0 ? this.avg : 0,
-      open: a.shares > 0 ? Math.round((price - this.avg) * a.shares) : 0,
+      avg: this.avg,
+      open: Math.round((price - this.avg) * this.pos),
       working: this.work ? { side: this.work.side, left: this.work.left } : null,
       heat: this.heat,
       rep: this.rep,
@@ -1125,16 +1223,16 @@ export class Corp {
       failed: this.failed,
       contacts: CONTACTS.map(({ id, role }) => ({
         id,
-        trust: role === 'client' || role === 'fixer' ? null : (this.trust.get(id) ?? 0),
+        trust: role === 'client' || isStaff(id) ? null : (this.trust.get(id) ?? 0),
         busy: this.bets.some((b) => b.to === id) || (this.away.get(id as MakerContact) ?? 0) > now || (role === 'whale' && this.seats.get(id)?.directive != null),
         price: role === 'whale' ? { buy: this.orderPrice(id, 'buy'), sell: this.orderPrice(id, 'sell') } : role === 'maker' ? { pull: this.quotePrice(id, 'pull'), tight: this.quotePrice(id, 'tight') } : ({} as Record<string, number>),
         fear: this.fear.get(id) ?? 0,
         yields: this.yields(id),
         floor: this.floor(id),
         bruised: Math.max(0, (this.bruised.get(id) ?? 0) - now),
-        known: id !== 'shade' && this.known.has(id),
-        exposed: id !== 'shade' && this.exposed.has(id),
-        held: Math.max(0, (id === 'shade' ? 0 : (this.held.get(id) ?? 0)) - now),
+        known: !isStaff(id) && this.known.has(id),
+        exposed: !isStaff(id) && this.exposed.has(id),
+        held: Math.max(0, (isStaff(id) ? 0 : (this.held.get(id) ?? 0)) - now),
         own: this.own(id),
       })),
       planned: this.planned.map((p) => ({ event: p.event, left: p.at - now })),

@@ -5,7 +5,7 @@ import { ai } from './config';
 
 const of = (...roles: string[]): ContactId[] => CONTACTS.filter((c) => roles.includes(c.role)).map((c) => c.id);
 /** Два запроса на всех: у бесплатных ключей считают именно запросы, и пять групп съедали минутный лимит. */
-const CREWS: readonly (readonly ContactId[])[] = [[...of('whale', 'maker', 'fixer'), ...of('client').slice(0, 3)], [...of('fund'), ...of('client').slice(3)]];
+const CREWS: readonly (readonly ContactId[])[] = [[...of('whale', 'maker', 'fixer', 'trader'), ...of('client').slice(0, 3)], [...of('fund'), ...of('client').slice(3)]];
 /** Через сколько подключать вторую модель и сколько ждать всего. */
 const HEDGE_MS = 14_000;
 const LIMIT_MS = 45_000;

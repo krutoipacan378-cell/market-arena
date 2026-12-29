@@ -1,5 +1,5 @@
 import { isFund } from '../../../bots/quant-watch';
-import { CONTACTS, type Contact, contact, type ContactId, type Role } from '../../../sim/corp/cast';
+import { CONTACTS, type Contact, contact, type ContactId, isStaff, RIVALS, type Role } from '../../../sim/corp/cast';
 import { DARK_FEE, type DarkOp, type Target } from '../../../sim/corp/dark';
 import { type Topic, TOPICS } from '../../../sim/corp/words';
 import type { CorpCommand, CorpState, FrameMsg, MailLine } from '../../../worker/protocol';
@@ -12,6 +12,7 @@ import { attr, bar, h, icon, key, txt } from '../../dom';
 import { clock } from '../../format';
 import type { Market } from '../../market';
 import { canSpeak, hush, speak } from '../../voice';
+import { DealList } from './deals';
 import { OrderList } from './orders';
 
 const ROLES: readonly (readonly [Role, string])[] = [
@@ -72,6 +73,7 @@ export class Messenger {
   private readonly acts = h('div', { class: 'mail__acts' });
   private readonly input: HTMLInputElement;
   private readonly orders: OrderList;
+  private readonly deals: DealList;
   private role: Role = 'whale';
   private open: ContactId | null = null;
   /** Голос Исполнителя: читает его слова вслух. */
@@ -96,6 +98,7 @@ export class Messenger {
     private readonly onCall: (text: string) => void,
   ) {
     this.orders = new OrderList(market, send, null);
+    this.deals = new DealList(market, send);
     const seg = h('div', { class: 'seg mail__roles', role: 'group', 'aria-label': 'Кому написать' });
     for (const [role, label] of ROLES) {
       const count = h('span', { class: 'chat__count num', hidden: true }, '');
@@ -103,8 +106,8 @@ export class Messenger {
       this.tabs.set(role, { btn, count });
       seg.append(btn);
     }
-    // Исполнитель всегда первый: он помощник, а не один из собеседников.
-    for (const c of [contact('shade'), ...CONTACTS.filter((x) => x.role !== 'fixer')]) {
+    // Свои люди всегда первые: они помощники, а не собеседники по другую сторону.
+    for (const c of [contact('shade'), contact('ace'), ...RIVALS]) {
       const last = h('span', { class: 'mail__last' }, c.about);
       const trust = h('i', null);
       const count = h('span', { class: 'chat__count num', hidden: true }, '');
@@ -115,7 +118,7 @@ export class Messenger {
         h('span', { class: 'mail__name' }, h('b', null, c.role === 'client' ? c.firm : c.name), h('small', null, c.role === 'client' ? c.name : c.firm)),
         count,
         last,
-        c.role === 'client' || c.role === 'fixer' ? null : h('span', { class: 'hud__bar mail__trust', 'aria-hidden': 'true', title: 'Доверие' }, trust),
+        c.role === 'client' || isStaff(c.id) ? null : h('span', { class: 'hud__bar mail__trust', 'aria-hidden': 'true', title: 'Доверие' }, trust),
       );
       this.lines.set(c.id, { el, last, trust, count });
       this.people.append(el);
@@ -127,10 +130,11 @@ export class Messenger {
       const text = this.input.value.trim();
       if (!text || !this.open) return;
       if (this.waits(this.open)) return;
-      // Отвечать некому: слова остаются в поле, пока игрок подключает ИИ.
-      if (!ai.config) return openAi();
+      // Отвечать некому: слова остаются в поле, пока игрок подключает ИИ. Личный квант понимает приказы и без него.
+      const alone = !ai.config;
+      if (alone && this.open !== 'ace') return openAi();
       this.due.set(this.open, performance.now());
-      this.send({ type: 'say', to: this.open, text });
+      this.send({ type: 'say', to: this.open, text, ...(alone ? { alone } : {}) });
       this.input.value = '';
     });
     this.room.append(
@@ -138,6 +142,7 @@ export class Messenger {
       this.list,
       h('div', { class: 'mail__foot' }, this.status, this.retry, this.join),
       this.orders.el,
+      this.deals.el,
       this.more,
       this.acts,
       form,
@@ -226,7 +231,7 @@ export class Messenger {
     txt(this.join, mute ? 'Подключить' : 'Настроить');
     if (bad && !busy) this.status.dataset.tone = 'bad';
     else delete this.status.dataset.tone;
-    if (id) txt(this.status, busy ? (this.cast?.people[id] || !this.thinking.has(id) ? `${contact(id).name} печатает` : 'ИИ придумывает этого человека') : mute ? 'Чтобы он ответил, подключи ИИ' : (bad ?? ' '));
+    if (id) txt(this.status, busy ? (this.cast?.people[id] || !this.thinking.has(id) ? `${contact(id).name} печатает` : 'ИИ придумывает этого человека') : mute ? (id === 'ace' ? 'Без ИИ понимает только цены' : 'Чтобы он ответил, подключи ИИ') : (bad ?? ' '));
     // Строка выросла и потеснила переписку: последняя реплика остаётся на виду.
     if (stick) this.list.scrollTop = this.list.scrollHeight;
   }
@@ -329,7 +334,7 @@ export class Messenger {
     for (const [r, t] of this.tabs) attr(t.btn, 'aria-pressed', String(r === role));
     for (const c of CONTACTS) {
       const l = this.lines.get(c.id);
-      if (l) l.el.hidden = c.role !== role && c.id !== 'shade';
+      if (l) l.el.hidden = c.role !== role && !isStaff(c.id);
     }
   }
 
@@ -343,7 +348,7 @@ export class Messenger {
   /** acts: сразу развернуть кнопки приказов. */
   show(id: ContactId, acts = this.wide): void {
     const c = contact(id);
-    if (c.role !== this.role && c.role !== 'fixer') this.pickRole(c.role);
+    if (c.role !== this.role && !isStaff(c.id)) this.pickRole(c.role);
     this.open = id;
     this.unread.delete(id);
     this.people.hidden = true;
@@ -374,6 +379,7 @@ export class Messenger {
     const { id } = c;
     this.more.hidden = false;
     if (id === 'shade') return this.buildShade();
+    if (id === 'ace') return this.buildAce();
     const dirt = key('Исполнитель', { id: 'mail-dirt', kind: 'plain', onclick: () => {
       this.prey = id;
       this.show('shade', true);
@@ -431,6 +437,19 @@ export class Messenger {
       this.bruise(hit, s);
       txt(hint, s.busy ? 'Занят: ждёт, чем кончится прошлое дело' : c.role === 'whale' ? `На полминуты: покупка ${money(s.price.buy)}, продажа ${money(s.price.sell)}` : 'Правда растит доверие, ложь его сжигает');
     };
+  }
+
+  /** Комната личного кванта: приказ пишут словами, кнопки только подставляют готовую фразу с нынешними ценами. */
+  private buildAce(): void {
+    const fill = (dir: 1 | -1): void => {
+      const last = this.market.frame?.last ?? this.market.startPrice;
+      const at = (d: number): string => (Math.round(last * (1 + d)) / 100).toFixed(2).replace('.', ',');
+      this.input.value = dir > 0 ? `Купи по ${at(-0.002)} и продай по ${at(0.01)} на 20 млн, 3 процента твои` : `Шорт по ${at(0.002)}, откупи по ${at(-0.01)} на 20 млн, 3 процента твои`;
+      this.input.focus();
+    };
+    const long = key('Фраза для лонга', { id: 'ace-long', kind: 'buy', onclick: () => fill(1) });
+    const short = key('Фраза для шорта', { id: 'ace-short', kind: 'sell', onclick: () => fill(-1) });
+    this.acts.replaceChildren(h('div', { class: 'mail__pair' }, long, short), h('p', { class: 'mail__hint' }, '«Закрой всё» закроет сделки по рынку'));
   }
 
   /** Комната Исполнителя: против кого работаем и чем. */
@@ -585,6 +604,7 @@ export class Messenger {
       txt(this.state, [s.held > 0 ? 'на крючке' : dread(s.fear), s.trust === null ? '' : mood(s.trust)].filter(Boolean).join(', '));
       this.refresh?.(s);
     }
+    this.deals.update(open === 'ace' ? corp.deals : []);
     this.orders.update(open ? corp.contracts.filter((c) => c.client === open) : []);
   }
 }
