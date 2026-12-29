@@ -2,7 +2,7 @@ import type { ContactId } from '../../sim/corp/cast';
 import type { ReplyCommand } from '../../worker/protocol';
 import { ai, type AiConfig } from './config';
 import { best, spare, talks } from './pick';
-import { answered, bench, busy, exhausted, resting, useless } from './quota';
+import { answered, bench, busy, exhausted, resting, slow, useless } from './quota';
 import { type Legend } from '../../sim/corp/dark';
 import { parse, schema, system } from './prompt';
 
@@ -89,15 +89,39 @@ async function http(c: AiConfig, path: string, body: object | null, signal: Abor
     });
   } catch (e) {
     if (signal.aborted) throw e;
-    throw new AiError(e instanceof DOMException && e.name === 'TimeoutError' ? 'ИИ слишком долго молчит.' : 'Нет связи с сервером ИИ. Проверь адрес и интернет.');
+    // 504: молчит одна модель, а не вся связь, поэтому соседнюю спросить стоит.
+    if (e instanceof DOMException && e.name === 'TimeoutError') throw Object.assign(new AiError('ИИ слишком долго молчит.'), { status: 504 });
+    throw new AiError('Нет связи с сервером ИИ. Проверь адрес и интернет.');
   }
   const data: unknown = await r.json().catch(() => null);
   if (!r.ok) throw Object.assign(explain(r.status, inner(data)), { status: r.status, detail: JSON.stringify(data ?? '') });
   return data;
 }
 
-/** Модели, которые не понимают просьбу думать поменьше. */
-const deaf = new Set<string>();
+/** Как просить модель думать поменьше: от самого быстрого. Не поняла просьбу, пробуем следующую и запоминаем. */
+const pleas = new Map<string, readonly string[]>();
+function plea(c: AiConfig): readonly string[] {
+  if (c.provider === 'openai') return ['none', 'minimal', 'low'];
+  if (c.provider !== 'gemini') return [];
+  // Размышления совсем выключаются только у 2.5. Лёгкие модели и так почти не думают, просьба low их бы замедлила.
+  return /2\.5-flash/.test(c.model) ? ['none', 'low'] : ['minimal', 'low'];
+}
+
+async function brisk(c: AiConfig, body: object, signal: AbortSignal, timeout: number): Promise<unknown> {
+  const id = `${c.url} ${c.model}`;
+  for (let left = pleas.get(id) ?? plea(c); left.length > 0; left = left.slice(1)) {
+    try {
+      const data = await http(c, '/chat/completions', { ...body, reasoning_effort: left[0] }, signal, timeout);
+      pleas.set(id, left);
+      return data;
+    } catch (e) {
+      if (statusOf(e) !== 400) throw e;
+    }
+  }
+  const data = await http(c, '/chat/completions', body, signal, timeout);
+  pleas.set(id, []);
+  return data;
+}
 
 async function viaOpenAi(c: AiConfig, q: Query, signal: AbortSignal): Promise<string> {
   const messages = [
@@ -106,16 +130,8 @@ async function viaOpenAi(c: AiConfig, q: Query, signal: AbortSignal): Promise<st
   ];
   let data: unknown;
   const body = { model: c.model, messages, response_format: { type: 'json_object' } };
-  // Gemini по умолчанию долго размышляет перед каждой репликой, а персонажу это ни к чему.
-  const brief = (c.provider === 'gemini' || c.provider === 'openai') && !deaf.has(c.model);
   try {
-    data = await (brief
-      ? http(c, '/chat/completions', { ...body, reasoning_effort: 'low' }, signal, q.timeout).catch((e: unknown) => {
-          if (statusOf(e) !== 400) throw e;
-          deaf.add(c.model);
-          return http(c, '/chat/completions', body, signal, q.timeout);
-        })
-      : http(c, '/chat/completions', body, signal, q.timeout));
+    data = await brisk(c, body, signal, q.timeout);
   } catch (e) {
     // Не все модели знают про response_format; без него работает разбор текста.
     if (!(e instanceof AiError) || (e as { status?: number }).status !== 400) throw e;
@@ -159,10 +175,11 @@ const later = (ms: number): string => {
   return s < 90 ? `${s} с` : s < 5400 ? `${Math.ceil(s / 60)} мин` : `${Math.ceil(s / 3600)} ч`;
 };
 
-/** Идёт по моделям, пока одна не ответит. Отказавшую по лимиту не трогает, пока та отдыхает. skip: сколько первых пропустить. */
-async function patient(c: AiConfig, q: Query, signal: AbortSignal, skip = 0): Promise<string> {
+/** Идёт по моделям, пока одна не ответит. Отказавшую по лимиту не трогает, пока та отдыхает. rescue: это запасной вопрос, выбранную или первую уже спросили. */
+async function patient(c: AiConfig, q: Query, signal: AbortSignal, rescue = false): Promise<string> {
   const ids = await roster(c).catch(() => [] as string[]);
-  const line = (c.provider === 'gemini' ? bench(ids, c.model, q.light === true) : [c.model, ...spare(c.provider, ids, c.model)]).slice(skip);
+  const all = c.provider === 'gemini' ? bench(ids, c.model, q.light === true) : [c.model, ...spare(c.provider, ids, c.model)];
+  const line = rescue ? all.filter((m) => resting(c, m) === 0).slice(1) : all;
   let error: unknown = new AiError('Соседней модели нет.');
   for (let round = 0; round < 2; round++) {
     for (const model of line) {
@@ -186,7 +203,7 @@ async function patient(c: AiConfig, q: Query, signal: AbortSignal, skip = 0): Pr
     const wait = Math.min(...line.map((m) => resting(c, m)));
     // Кто-то свободен, но ответить не смог, или сервер просто перегружен: лимит ни при чём.
     if (!Number.isFinite(wait) || wait <= 0 || (statusOf(error) !== 0 && statusOf(error) !== 429)) throw error;
-    if (round === 0 && skip === 0 && wait <= PATIENCE_MS) {
+    if (round === 0 && !rescue && wait <= PATIENCE_MS) {
       await nap(wait + 200, signal);
       continue;
     }
@@ -214,21 +231,31 @@ export async function race(c: AiConfig, q: Query, wait: number, signal: AbortSig
   const both = AbortSignal.any([signal, stop.signal]);
   const main = talk(c, q, both);
   if (c.provider === 'claude') return main;
-  const second = nap(wait, both).then(() => (both.aborted ? Promise.reject(new AiError('Уже не нужно.')) : patient(c, q, both, 1)));
+  const second = nap(wait, both).then(() => (both.aborted ? Promise.reject(new AiError('Уже не нужно.')) : patient(c, q, both, true)));
   try {
     // Отказ выбранной модели виден сразу: её соседей talk уже спросил. Сбой запасной никого не касается.
     return await new Promise<string>((ok, no) => {
       main.then(ok, no);
-      second.then(ok, () => undefined);
+      second.then((text) => {
+        // Выбранная не уложилась в срок: пару минут начинаем сразу с быстрой, а не ждём её каждый раз.
+        if (!q.light && resting(c, c.model) === 0) slow(c, c.model);
+        ok(text);
+      }, () => undefined);
     });
   } finally {
     stop.abort();
   }
 }
 
+/** Через сколько подключать к разговору вторую модель и сколько ждать одну. */
+const REPLY_HEDGE_MS = 4_000;
+const REPLY_MS = 20_000;
+
 /** Что ответит и сделает собеседник. */
 export async function ask(c: AiConfig, id: ContactId, legend: Legend, user: string, signal: AbortSignal): Promise<ReplyCommand> {
-  const raw = await talk(c, { system: system(id, legend), user, schema: schema(id), max: 4000, timeout: TIMEOUT }, signal);
+  const q = { system: system(id, legend), user, schema: schema(id), max: 4000 };
+  // На своём компьютере вторая модель только отнимет силы у первой, и думает он дольше.
+  const raw = await (c.provider === 'custom' ? talk(c, { ...q, timeout: TIMEOUT }, signal) : race(c, { ...q, timeout: c.provider === 'claude' ? TIMEOUT : REPLY_MS }, REPLY_HEDGE_MS, signal));
   const r = parse(id, raw);
   if (!r) throw new AiError('ИИ ответил невпопад. Напиши ещё раз или выбери другую модель.');
   return r;

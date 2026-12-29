@@ -176,6 +176,30 @@ describe('скорость', () => {
     const q = { system: 's', user: 'u', schema: {}, max: 10, timeout: 5000 };
     expect(await race({ provider: 'gemini', url: 'http://fast.test', key: 'k', model: 'models/gemini-3.5-flash' }, q, 20, new AbortController().signal)).toBe('быстро');
     expect(asked.map((x) => x.model)).toEqual(['models/gemini-3.5-flash', 'models/gemini-3.5-flash-lite']);
-    expect(asked[0]?.reasoning_effort).toBe('low');
+    expect(asked[0]?.reasoning_effort).toBe('minimal');
+    // Второй раз медленную не ждём.
+    expect(await race({ provider: 'gemini', url: 'http://fast.test', key: 'k', model: 'models/gemini-3.5-flash' }, q, 5000, new AbortController().signal)).toBe('быстро');
+    expect(asked).toHaveLength(3);
+    expect(asked[2]?.model).toMatch(/lite$/);
+  });
+
+  it('не поняла просьбу, просит иначе и запоминает; замолчавшую сменяет соседняя', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string, o: { body?: string; signal: AbortSignal }) => {
+      const reply = (status: number, x: unknown) => Promise.resolve(new Response(JSON.stringify(x), { status }));
+      if (url.endsWith('/models')) return reply(200, { data: [{ id: 'gemini-3.8-flash' }, { id: 'gemini-3.5-flash-lite' }] });
+      const b = JSON.parse(o.body as string) as { model: string; reasoning_effort?: string; messages: { content: string }[] };
+      asked.push(`${b.model} ${b.reasoning_effort}`);
+      if (b.reasoning_effort === 'minimal' && b.model === 'gemini-3.8-flash') return reply(400, {});
+      if (b.model === 'gemini-3.8-flash' && b.messages[1]?.content === 'молчи') return new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason)));
+      return reply(200, { choices: [{ message: { content: b.model } }] });
+    });
+    const { talk } = await import('../src/ui/ai/client');
+    const c = { provider: 'gemini', url: 'http://plea.test', key: 'k', model: 'gemini-3.8-flash' } as const;
+    const go = (user: string): Promise<string> => talk(c, { system: 's', user, schema: {}, max: 10, timeout: 50 }, new AbortController().signal);
+    await go('а');
+    await go('б');
+    expect(asked).toEqual(['gemini-3.8-flash minimal', 'gemini-3.8-flash low', 'gemini-3.8-flash low']);
+    expect(await go('молчи')).toBe('gemini-3.5-flash-lite');
   });
 });

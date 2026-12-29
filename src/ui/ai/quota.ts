@@ -11,6 +11,7 @@ const rests = new Map<string, Rest>();
 const FIRST_MS = 30_000;
 const DAY_MS = 6 * 3_600_000;
 const BUSY_MS = 20_000;
+const SLOW_MS = 120_000;
 const id = (c: AiConfig, model: string): string => `${c.url} ${c.key} ${model}`;
 
 /** Отказ по лимиту. Сервер иногда говорит, сколько ждать; если нет, ждём всё дольше. */
@@ -24,6 +25,11 @@ export function exhausted(c: AiConfig, model: string, detail: string, now = Date
 }
 export function busy(c: AiConfig, model: string, now = Date.now()): void {
   rests.set(id(c, model), { until: now + BUSY_MS, strikes: rests.get(id(c, model))?.strikes ?? 0 });
+}
+/** Отвечает, но слишком долго для разговора. */
+export function slow(c: AiConfig, model: string, now = Date.now()): void {
+  const x = rests.get(id(c, model));
+  rests.set(id(c, model), { until: Math.max(x?.until ?? 0, now + SLOW_MS), strikes: x?.strikes ?? 0 });
 }
 /** Модель есть в списке, но этому ключу или этому вопросу не подходит. */
 export function useless(c: AiConfig, model: string, now = Date.now()): void {
@@ -41,5 +47,5 @@ export function bench(ids: readonly string[], chosen: string, light: boolean): s
   const lite = fit.filter((x) => /lite/.test(x));
   const flash = fit.filter((x) => /flash/.test(x) && !/lite/.test(x));
   const gemma = fit.filter((x) => /gemma/.test(x)).slice(0, 2);
-  return [...new Set(light ? [...lite, chosen, ...flash, ...gemma] : [chosen, ...flash, ...lite, ...gemma])];
+  return [...new Set(light ? [...lite, chosen, ...flash, ...gemma] : [chosen, ...lite, ...flash, ...gemma])];
 }
